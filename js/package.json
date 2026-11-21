@@ -1,5 +1,5 @@
 {
-  "name": "eval-kit",
+  "name": "@tracinehq/eval-kit",
   "version": "0.2.0",
   "description": "Did the eval get better, or is that noise? Welch's and paired t-tests, exact power analysis, and a verdict CLI that says 'can't tell yet' when the data can't support a call. Zero dependencies.",
   "type": "module",
@@ -37,9 +37,13 @@
   "homepage": "https://github.com/TracineHQ/eval-kit",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TracineHQ/eval-kit.git"
+    "url": "git+https://github.com/TracineHQ/eval-kit.git",
+    "directory": "js"
   },
   "bugs": {
     "url": "https://github.com/TracineHQ/eval-kit/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -449,7 +449,9 @@ def test_every_version_string_agrees():
         "package.json": json.loads((REPO / "js" / "package.json").read_text())["version"],
         "pyproject.toml": re.search(r'^version = "(.+)"', (REPO / "python" / "pyproject.toml").read_text(), re.M)[1],
         "uv.lock": re.search(
-            r'^\[\[package\]\]\nname = "eval-kit"\nversion = "(.+)"', (REPO / "python" / "uv.lock").read_text(), re.M
+            r'^\[\[package\]\]\nname = "tracine-eval-kit"\nversion = "(.+)"',
+            (REPO / "python" / "uv.lock").read_text(),
+            re.M,
         )[1],
         "__init__.py": re.search(
             r'__version__ = "(.+)"', (REPO / "python" / "src" / "eval_kit" / "__init__.py").read_text()

@@ -38,6 +38,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `nVariant` and `constantArm`.
 - `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The t-tests misstate
   p on pass/fail data; an exact paired test is planned.
+- The Python distribution is now `tracine-eval-kit` and the npm package `@tracinehq/eval-kit`,
+  since `eval-kit` is not available on either registry. The import (`eval_kit`), the
+  `eval-kit` command and the plugin name stay the same, and the Python package adds a
+  `tracine-eval-kit` command so `uvx tracine-eval-kit` works.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
