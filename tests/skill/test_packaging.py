@@ -48,7 +48,7 @@ def test_python_package_is_typed():
 
 
 def test_registry_names_and_the_command_stay_put():
-    """eval-kit is taken on npm (evalkit) and PyPI (evalkit ultranormalizes the same), so the
+    """npm and PyPI both refuse eval-kit as too similar to the existing evalkit, so the
     distributions carry the org name. What users type and import does not change."""
     pyproject = (REPO / "python" / "pyproject.toml").read_text()
     pkg = json.loads((REPO / "js" / "package.json").read_text())
