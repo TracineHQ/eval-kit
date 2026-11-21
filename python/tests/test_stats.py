@@ -687,6 +687,28 @@ def test_cli_compare_prints_the_spread_line(cli, score_file):
     assert out.split("\n")[6] == "  spread    1.00 (sd of differences)"
 
 
+def test_cli_refuses_scores_that_are_all_0_or_1(cli, score_file):
+    # Regression: before the refusal, 40 pass/fail items (29 and 33 passes) printed
+    # IMPROVED, p 0.044, from a paired t-test; the exact sign test gives 0.125.
+    base, vari = score_file([1, 0, 1, 1]), score_file([1, 1, 1, 0])
+    for extra in [[], ["--gate"], ["--json"]]:
+        code, out, err = cli("compare", "--baseline", base, "--variant", vari, "--target", "0.05", *extra)
+        assert (code, out) == (2, "")
+        assert err == (
+            "eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail "
+            "data, so compare refuses it until the exact paired test ships.\n"
+        )
+    code, out, err = cli("power", "--baseline", base, "--target", "0.05")
+    assert (code, out) == (2, "")
+    assert err == (
+        "eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
+        "so power refuses it until the exact paired test ships.\n"
+    )
+    # One score that is not 0 or 1 runs the test.
+    code, _, _ = cli("compare", "--baseline", base, "--variant", score_file([1, 1, 1, 0.5]), "--target", "0.05")
+    assert code == 0
+
+
 def test_cli_gate_holds_on_a_constant_arm_unless_the_verdict_is_regressed(cli, score_file):
     # Regression: 0.1.x exited 0 on an improved verdict over a constant baseline,
     # while the text said to check the harness before trusting it.

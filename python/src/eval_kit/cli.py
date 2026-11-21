@@ -94,6 +94,22 @@ class UsageError(Exception):
     pass
 
 
+# Pass/fail scores (every value 0 or 1) are refused until the exact paired
+# test ships: the t-tests misstate p on them. Same text as the JS CLI.
+_BINARY_COMPARE = (
+    "every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
+    "so compare refuses it until the exact paired test ships."
+)
+_BINARY_POWER = (
+    "every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
+    "so power refuses it until the exact paired test ships."
+)
+
+
+def _all_pass_fail(*arms: Sequence[float]) -> bool:
+    return all(x == 0.0 or x == 1.0 for arm in arms for x in arm)
+
+
 MAX_SAFE_INTEGER = 2**53 - 1  # JS Number.MAX_SAFE_INTEGER
 MAX_DEPTH = 64
 
@@ -427,6 +443,8 @@ def _run_compare(args: Args) -> int:
     a, b, paired = _align(_read_scores(args.baseline), _read_scores(args.variant), args.paired)
     if len(a) < 2 or len(b) < 2:
         raise UsageError("each arm needs at least 2 scores")
+    if _all_pass_fail(a, b):
+        raise UsageError(_BINARY_COMPARE)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -521,6 +539,8 @@ def _run_power(args: Args) -> int:
             elif sb.std == 0:
                 constant = f"Every variant run scored the same ({_fixed(sb.mean, 2)})"
                 constant_arm = "variant"
+        if _all_pass_fail(a, b):
+            raise UsageError(_BINARY_POWER)
     elif args.baseline:
         if paired:
             raise UsageError("--paired power needs --sd-diff, or --baseline and --variant from a pilot")
@@ -534,6 +554,8 @@ def _run_power(args: Args) -> int:
         s = descriptive_stats(base["values"])
         if s is None or s.n < 2:
             raise UsageError("the baseline needs at least 2 scores")
+        if _all_pass_fail(base["values"]):
+            raise UsageError(_BINARY_POWER)
         spread = s.std
         n_baseline = s.n
         if spread == 0:

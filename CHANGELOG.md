@@ -36,6 +36,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
+- `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The t-tests misstate
+  p on pass/fail data; an exact paired test is planned.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from

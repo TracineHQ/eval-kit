@@ -639,6 +639,23 @@ test('cli compare prints the spread line', () => {
   assert.equal(paired.out.split('\n')[6], '  spread    1.00 (sd of differences)');
 });
 
+test('cli refuses scores that are all 0 or 1', () => {
+  // Regression: before the refusal, 40 pass/fail items (29 and 33 passes) printed
+  // IMPROVED, p 0.044, from a paired t-test; the exact sign test gives 0.125.
+  const base = scoreFile([1, 0, 1, 1]);
+  const vari = scoreFile([1, 1, 1, 0]);
+  for (const extra of [[], ['--gate'], ['--json']]) {
+    const r = cli('compare', '--baseline', base, '--variant', vari, '--target', '0.05', ...extra);
+    assert.deepEqual([r.code, r.out], [2, '']);
+    assert.equal(r.err, 'eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it until the exact paired test ships.\n');
+  }
+  const power = cli('power', '--baseline', base, '--target', '0.05');
+  assert.deepEqual([power.code, power.out], [2, '']);
+  assert.equal(power.err, 'eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it until the exact paired test ships.\n');
+  // One score that is not 0 or 1 runs the test.
+  assert.equal(cli('compare', '--baseline', base, '--variant', scoreFile([1, 1, 1, 0.5]), '--target', '0.05').code, 0);
+});
+
 test('cli --gate holds on a constant arm unless the verdict is regressed', () => {
   // Regression: 0.1.x exited 0 on an improved verdict over a constant baseline,
   // while the text said to check the harness before trusting it.

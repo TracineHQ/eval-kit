@@ -52,7 +52,9 @@ into these two shapes first.
 Out of scope: items in related groups (use clustered standard errors) and pass/fail scores on
 fewer than a few hundred items (use exact binomial or Bayesian methods). Say so instead of forcing
 a t-test onto them. For pass/fail, report each arm's count and how many items passed in one arm
-and failed in the other, and put no p-value on them.
+and failed in the other, and put no p-value on them. The CLI refuses input where every score is 0
+or 1 (exit 2). Report its message and the counts above. Do not rescale, average or perturb scores
+to get past it.
 
 ## Step 3: Size it before running it
 
