@@ -9,17 +9,6 @@ Node built-ins only.
 npm install @tracinehq/eval-kit
 ```
 
-### From source
-
-Run it in place from a clone:
-
-```bash
-git clone https://github.com/TracineHQ/eval-kit && cd eval-kit
-node js/cli.mjs --help
-```
-
-For the library alone, `js/lib/stats.mjs` is self-contained: copy it into your project.
-
 ## Command line
 
 No install needed:
@@ -37,6 +26,17 @@ import { verdict, welchTTest, pairedTTest, requiredN } from '@tracinehq/eval-kit
 const v = verdict([80.1, 82.4, 79.0, 83.5], [83.9, 81.2, 86.0, 84.7], { target: 3 });
 // v.verdict 'cant_tell', v.reason 'underpowered', v.needed 16 runs per arm
 ```
+
+## From source
+
+Run it in place from a clone:
+
+```bash
+git clone https://github.com/TracineHQ/eval-kit && cd eval-kit
+node js/cli.mjs --help
+```
+
+For the library alone, `js/lib/stats.mjs` is self-contained: copy it into your project.
 
 See the top-level [README](https://github.com/TracineHQ/eval-kit#readme) for input formats,
 exit codes, and methodology.
