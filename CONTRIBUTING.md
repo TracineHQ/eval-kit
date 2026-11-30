@@ -78,7 +78,7 @@ cd python
 pytest ../tests/skill/ -v
 ```
 
-All four suites, plus the lint and typecheck below, must pass before submitting a PR.
+All four suites, plus the lint and typecheck below, must pass before submitting a PR. With [just](https://just.systems), `just check` runs them all.
 
 ## Code style
 
