@@ -176,7 +176,13 @@ def _js_key_order(data: dict[str, Any]) -> dict[str, Any]:
     see items in the same order in both CLIs."""
 
     def is_index(key: str) -> bool:
-        return key.isdigit() and key.isascii() and (key == "0" or key[0] != "0") and int(key) < 2**32 - 1
+        return (
+            len(key) <= 10
+            and key.isdigit()
+            and key.isascii()
+            and (key == "0" or key[0] != "0")
+            and int(key) < 2**32 - 1
+        )
 
     indexed = sorted((k for k in data if is_index(k)), key=int)
     return {**{k: data[k] for k in indexed}, **{k: v for k, v in data.items() if not is_index(k)}}

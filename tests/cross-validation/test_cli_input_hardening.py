@@ -163,6 +163,16 @@ def test_cli_long_integers_get_the_shape_error(tmp_path):
     refused(both(compare(obj, _raw(tmp_path, "v2.json", b'{"a": 1, "b": 2}'))), f"{obj} {SHAPE}")
 
 
+def test_cli_long_numeric_item_id_keeps_ordinary_verdict(tmp_path):
+    """Regression: a long numeric item id is not an array index in either CLI."""
+    key = "9" * 5000
+    base = _raw(tmp_path, "b.json", f'{{"{key}":1,"a":2,"b":3}}'.encode())
+    var = _raw(tmp_path, "v.json", f'{{"{key}":2,"a":4,"b":4}}'.encode())
+    result = both(compare(base, var))
+    assert result.returncode == 0
+    assert "CAN'T TELL YET. The 95% CI includes both no change and a 1-point shift." in result.stdout.splitlines()
+
+
 # ---------------------------------------------------------------------------
 # Ids in messages
 # ---------------------------------------------------------------------------
