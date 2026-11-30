@@ -42,6 +42,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   since both registries refuse `eval-kit` as too similar to the existing `evalkit`. The import
   (`eval_kit`), the `eval-kit` command and the plugin name stay the same, and the Python package
   adds a `tracine-eval-kit` command so `uvx tracine-eval-kit` works.
+- The package READMEs, which are the npm and PyPI pages, lead with the registry installs
+  (`npm install @tracinehq/eval-kit`, `pip install tracine-eval-kit`) and the `npx` and `uvx`
+  one-liners. The clone route moves under "From source".
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
@@ -58,6 +61,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   from 1e21.
 - An integer longer than 4300 digits got a different error from each CLI. Both now say the file
   must be a JSON array of numbers or an object of `{"item id": number}`.
+- The Python CLI crashed with a traceback (exit 1, which `--gate` reads as regressed) on an
+  all-digit item id longer than 4300 digits. It now checks the key is at most ten digits before
+  reading it as an array index, and gives the JS CLI's verdict.
 - Error messages quote item ids and escape control characters, so an id cannot forge a line or
   send a terminal escape: `missing from variant: "a", "b"; missing from baseline: "d"`.
 - The Python CLI writes UTF-8 with `\n` line ends whatever the stream encoding or platform, as
