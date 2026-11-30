@@ -8,7 +8,24 @@ the same output as the JS one.
 
 ## Install
 
-Not on PyPI. Install from a clone:
+Python 3.12+:
+
+```bash
+pip install tracine-eval-kit
+```
+
+That gives you the library (`import eval_kit`) and one CLI under two names, `eval-kit` and
+`tracine-eval-kit`.
+
+Or run the CLI with no install:
+
+```bash
+uvx tracine-eval-kit compare --baseline base.json --variant new.json --target 3
+```
+
+With no Python 3.12+ on the machine, uvx may download a managed one.
+
+### From source
 
 ```bash
 git clone https://github.com/TracineHQ/eval-kit
