@@ -13,3 +13,11 @@ check:
 # Set every version string to VERSION and date the changelog.
 bump version:
     bash scripts/bump.sh "$1"
+
+# Do the next safe release step for VERSION; stop at the first maintainer step.
+release version:
+    bash scripts/release.sh "$1"
+
+# Read the release state for VERSION and print what release would do; changes nothing.
+release-dry-run version:
+    bash scripts/release.sh --dry-run "$1"
