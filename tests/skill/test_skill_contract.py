@@ -472,7 +472,7 @@ def test_every_version_string_agrees():
 # Public copy
 # ---------------------------------------------------------------------------
 
-PUBLIC_COPY = ["SKILL.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "python/README.md"]
+PUBLIC_COPY = ["SKILL.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "python/README.md", "js/README.md"]
 
 
 def test_public_copy_has_no_emdashes():
