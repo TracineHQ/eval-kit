@@ -11,12 +11,15 @@ Run (from repo root):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
+import os
 import random
 import statistics
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -998,6 +1001,55 @@ def test_cli_keeps_the_exit_code_when_stdout_cannot_be_written(scores, tmp_path,
                 r = subprocess.run(cmd + argv, stdout=stdout, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
             results.append((r.returncode, r.stderr))
         assert results[0] == results[1] == (expected, b""), argv
+
+
+def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int) -> tuple[int, bytes, bytes]:
+    """Run cmd with stdout on an O_NONBLOCK pipe that has `room` bytes free.
+    Drain it once the CLI has had time to write into it, or has exited."""
+    r, w = os.pipe()
+    os.set_blocking(w, False)
+    filler = 0
+    for size in (1024, 1):
+        try:
+            while True:
+                filler += os.write(w, b"x" * size)
+        except BlockingIOError:
+            pass
+    filler -= len(os.read(r, room))
+    proc = subprocess.Popen(cmd + argv, stdout=w, stderr=subprocess.PIPE, cwd=REPO)
+    os.close(w)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.wait(timeout=1.5)  # a CLI that drops its output exits before the drain
+    out = bytearray()
+    watchdog = threading.Timer(60, proc.kill)
+    watchdog.start()
+    try:
+        while chunk := os.read(r, 65536):
+            out.extend(chunk)
+        _, err = proc.communicate()
+    finally:
+        watchdog.cancel()
+        os.close(r)
+    assert out[:filler] == b"x" * filler
+    return proc.returncode, bytes(out[filler:]), err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
+@pytest.mark.parametrize("output", ["text", "json", "help"])
+def test_cli_waits_out_a_full_non_blocking_stdout_pipe(scores, output):
+    """A full pipe that something sharing it left O_NONBLOCK fails a write with
+    EAGAIN. That is not a failed write: both CLIs wait for the reader and print
+    every byte. Python dropped the output, or all of it past the room left."""
+    compare = ["compare", "--baseline", scores("b.json", [80] * 5), "--variant", scores("v.json", [85] * 5)]
+    compare += ["--target", "3", "--gate"]
+    argv, code = {"text": (compare, 3), "json": ([*compare, "--json"], 3), "help": (["--help"], 0)}[output]
+    expected = subprocess.run(["node", str(JS_CLI), *argv], capture_output=True, cwd=REPO, timeout=60)
+    assert expected.returncode == code and expected.stdout and not expected.stderr
+    runs = [(cmd, room) for room in (0, 1024) for cmd in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"])]
+    with ThreadPoolExecutor(len(runs)) as pool:
+        results = list(pool.map(lambda run: _through_a_full_pipe(run[0], argv, run[1]), runs))
+    for run, result in zip(runs, results, strict=True):
+        assert result == (code, expected.stdout, b""), run
 
 
 def test_importing_the_js_cli_does_not_run_it():

@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import select
 import sys
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from math import isfinite, sqrt
@@ -133,7 +134,8 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
     "\\ud800") come out as U+FFFD, as Node writes them, instead of raising or
     escaping. A stream that is closed, whose reader has left, or that fails to
     take the write (a full disk, a read-only fd) drops the text, as Node's
-    console does, so the exit code stands."""
+    console does, so the exit code stands. A full non-blocking pipe is waited
+    out, as Node does, not dropped."""
     out = sys.stdout if stream is _STDOUT else stream
     if out is None:  # the fd was closed at startup (2>&-); Node writes to /dev/null
         return
@@ -142,16 +144,42 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
     if buffer is None:
         print(clean, file=out)
         return
+    # On a full pipe that something sharing it left O_NONBLOCK, a write fails
+    # with EAGAIN (BlockingIOError). That is not a failed write: wait for room
+    # and send the rest, as libuv does for Node. Never clear O_NONBLOCK instead:
+    # the flag is shared with the parent and every other process on the pipe.
     try:
-        out.flush()
-        buffer.write((clean + "\n").encode("utf-8"))
-        buffer.flush()
+        _until_sent(out, out.flush)
+        data = memoryview((clean + "\n").encode("utf-8"))
+        while True:
+            try:
+                buffer.write(data)
+                break
+            except BlockingIOError as err:
+                data = data[err.characters_written :]
+                _wait_for_room(out)
+        _until_sent(out, buffer.flush)
     except OSError:
         # The reader left (eval-kit ... | head), or the write failed. Point the fd
         # at /dev/null so the flush at exit is quiet too.
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, out.fileno())
         os.close(devnull)
+
+
+def _wait_for_room(out: Any) -> None:
+    """Block until out's fd, a full non-blocking pipe, can take more bytes."""
+    select.select([], [out.fileno()], [])
+
+
+def _until_sent(out: Any, flush: Callable[[], object]) -> None:
+    """Call flush, waiting for room whenever a full non-blocking pipe refuses it."""
+    while True:
+        try:
+            flush()
+            return
+        except BlockingIOError:
+            _wait_for_room(out)
 
 
 def _quote_id(item_id: str) -> str:
