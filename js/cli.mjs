@@ -73,12 +73,12 @@ class UsageError extends Error {}
 const INTERNAL_ERROR =
   'eval-kit: internal error, a bug in eval-kit and not in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues';
 
-// Pass/fail scores (every value 0 or 1) are refused until the exact paired
-// test ships: the t-tests misstate p on them. Same text as the Python CLI.
+// Pass/fail scores (every value 0 or 1) are refused: the t-tests misstate p
+// on them. Same text as the Python CLI.
 const BINARY_COMPARE =
-  'every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it until the exact paired test ships.';
+  'every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it; use an exact binomial or Bayesian method instead.';
 const BINARY_POWER =
-  'every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it until the exact paired test ships.';
+  'every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it; use an exact binomial or Bayesian method instead.';
 const allPassFail = (...arms) => arms.every((arm) => arm.every((x) => x === 0 || x === 1));
 
 // OS wording for the common read failures, so both CLIs say the same thing.

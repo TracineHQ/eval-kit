@@ -777,11 +777,11 @@ test('cli refuses scores that are all 0 or 1', () => {
   for (const extra of [[], ['--gate'], ['--json']]) {
     const r = cli('compare', '--baseline', base, '--variant', vari, '--target', '0.05', ...extra);
     assert.deepEqual([r.code, r.out], [2, '']);
-    assert.equal(r.err, 'eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it until the exact paired test ships.\n');
+    assert.equal(r.err, 'eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it; use an exact binomial or Bayesian method instead.\n');
   }
   const power = cli('power', '--baseline', base, '--target', '0.05');
   assert.deepEqual([power.code, power.out], [2, '']);
-  assert.equal(power.err, 'eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it until the exact paired test ships.\n');
+  assert.equal(power.err, 'eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it; use an exact binomial or Bayesian method instead.\n');
   // One score that is not 0 or 1 runs the test.
   assert.equal(cli('compare', '--baseline', base, '--variant', scoreFile([1, 1, 1, 0.5]), '--target', '0.05').code, 0);
 });

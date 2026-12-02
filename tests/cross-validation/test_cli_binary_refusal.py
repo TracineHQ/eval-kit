@@ -1,7 +1,7 @@
 """Pass/fail input, refused the same way by both CLIs (js/cli.mjs, python -m
 eval_kit): when every score is 0 or 1, compare and power exit 2 with one
 stderr line and no stdout, whatever the flags. The t-tests misstate p on
-pass/fail data; the exact paired test replaces this refusal when it ships.
+pass/fail data, so neither CLI runs one.
 
 Run (from repo root):
     cd python && .venv/bin/pytest ../tests/cross-validation/ -v
@@ -22,11 +22,11 @@ from test_verdict_and_cli import _raw  # noqa: E402
 
 BINARY_COMPARE = (
     "every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
-    "so compare refuses it until the exact paired test ships."
+    "so compare refuses it; use an exact binomial or Bayesian method instead."
 )
 BINARY_POWER = (
     "every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
-    "so power refuses it until the exact paired test ships."
+    "so power refuses it; use an exact binomial or Bayesian method instead."
 )
 
 

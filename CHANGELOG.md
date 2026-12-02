@@ -37,7 +37,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
 - `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The t-tests misstate
-  p on pass/fail data; an exact paired test is planned.
+  p on pass/fail data; the message says to use an exact binomial or Bayesian method instead.
 - The Python distribution is now `tracine-eval-kit` and the npm package `@tracinehq/eval-kit`,
   since both registries refuse `eval-kit` as too similar to the existing `evalkit`. The import
   (`eval_kit`), the `eval-kit` command and the plugin name stay the same, and the Python package

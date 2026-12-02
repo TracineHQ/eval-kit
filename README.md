@@ -211,8 +211,8 @@ are roughly continuous. It does not do:
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
 - **Pass/fail scores.** The CLI refuses input where every score is 0 or 1 (exit 2): a t-test
-  misstates p on it. The library functions do not check. Until the exact paired test ships, use
-  exact binomial or Bayesian methods.
+  misstates p on it. The library functions do not check. Use exact binomial or Bayesian methods
+  instead.
 - **Bootstrap or rank-based tests.**
 
 For those, [evalstats](https://github.com/ianarawjo/evalstats) and

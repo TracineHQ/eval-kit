@@ -823,13 +823,13 @@ def test_cli_refuses_scores_that_are_all_0_or_1(cli, score_file):
         assert (code, out) == (2, "")
         assert err == (
             "eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail "
-            "data, so compare refuses it until the exact paired test ships.\n"
+            "data, so compare refuses it; use an exact binomial or Bayesian method instead.\n"
         )
     code, out, err = cli("power", "--baseline", base, "--target", "0.05")
     assert (code, out) == (2, "")
     assert err == (
         "eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
-        "so power refuses it until the exact paired test ships.\n"
+        "so power refuses it; use an exact binomial or Bayesian method instead.\n"
     )
     # One score that is not 0 or 1 runs the test.
     code, _, _ = cli("compare", "--baseline", base, "--variant", score_file([1, 1, 1, 0.5]), "--target", "0.05")

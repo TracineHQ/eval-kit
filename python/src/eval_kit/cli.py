@@ -103,15 +103,15 @@ _INTERNAL_ERROR = (
 )
 
 
-# Pass/fail scores (every value 0 or 1) are refused until the exact paired
-# test ships: the t-tests misstate p on them. Same text as the JS CLI.
+# Pass/fail scores (every value 0 or 1) are refused: the t-tests misstate p
+# on them. Same text as the JS CLI.
 _BINARY_COMPARE = (
     "every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
-    "so compare refuses it until the exact paired test ships."
+    "so compare refuses it; use an exact binomial or Bayesian method instead."
 )
 _BINARY_POWER = (
     "every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
-    "so power refuses it until the exact paired test ships."
+    "so power refuses it; use an exact binomial or Bayesian method instead."
 )
 
 
