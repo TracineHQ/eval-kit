@@ -183,8 +183,10 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   the larger resolving n that `compare` reports (`needed` in `--json`): at the `power` n an
   unchanged build still comes back `cant_tell`, exit 3, about a third of the time.
 - The README's claim that both CLIs print the same text, errors and exit codes now names the
-  one exception: Python cannot start when stdin is a directory and exits 1, where the JS CLI
-  exits 2 (or runs, when no arm reads stdin).
+  known exceptions. Python cannot start when stdin is a directory and exits 1, where the JS CLI
+  exits 2 (or runs, when no arm reads stdin). Python reads a score path with a trailing slash
+  that JS refuses. From scores near 1e10 a printed CI bound can differ in its last digit. And
+  a few odd inputs get different error text with the same exit code.
 
 ## [0.2.0] - 2026-10-15
 

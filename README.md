@@ -100,9 +100,16 @@ print(required_n(descriptive_stats(baseline).std, 5))
 
 `node js/cli.mjs`, or `eval-kit` from the Python package. Both print identical text, errors, and
 exit codes; `--json` output matches in every key and token except the last digits of computed
-floats (they agree to 1e-9). One exception: Python cannot start when stdin is a directory
-(`< somedir`), even if no arm reads it, and exits 1, which `--gate` reads as regressed. The
-Claude Code skill runs it for every number.
+floats (they agree to 1e-9). The Claude Code skill runs it for every number. Known exceptions:
+
+- Python cannot start when stdin is a directory (`< somedir`), even if no arm reads it, and
+  exits 1, which `--gate` reads as regressed.
+- A score path with a trailing slash (`base.json/`) is an error in JS (exit 2); Python reads
+  `base.json`.
+- Once scores reach about 1e10, a CI bound in the text output can differ in its last printed
+  digit. `--json` still agrees to 1e-9.
+- The error text, not the exit code, differs for a socket as a score file, a path that is not
+  valid UTF-8, and a flag with a negative value after `--`.
 
 With `base.json` as `[80.1, 82.4, 79.0, 83.5]` and `new.json` as `[83.9, 81.2, 86.0, 84.7]`:
 
