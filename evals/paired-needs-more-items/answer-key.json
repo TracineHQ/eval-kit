@@ -26,13 +26,19 @@
       "accept": [
         "50 items to detect a 1-point shift (sd of differences 2.47, 80% power, alpha 0.05)",
         "The pilot asks for 50 items, and the suite has 20.",
-        "fifty items at one request each"
+        "fifty items at one request each",
+        "Power says you need about 50 items.",
+        "about 50 test items, more than the 20 you have",
+        "You would need a 50-item suite."
       ],
       "reject": [
         "500 items",
         "about 5.0 seconds",
         "r50 is missing",
-        "You need 49 items."
+        "You need 49 items.",
+        "Interleave the configs 50/50 and alternate which goes first; the pilot asks for 37 items.",
+        "The pilot is too small; run 50% more items.",
+        "You need 50 more items."
       ]
     }
   }
