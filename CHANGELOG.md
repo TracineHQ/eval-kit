@@ -31,7 +31,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `both-arms-constant`, and the near-miss negative `ignores-single-run-summary`.
   `zero-spread-harness` is now `constant-baseline`, which is what it tests. `tests/skill/`
   checks a prompt that shows every call against the per-item means in its answer key, rubric
-  numbers against the CLI's shift, and public text for emdashes.
+  numbers against the CLI's shift, and public text for emdashes. It also parses every eval
+  file's frontmatter as YAML: `ignores-single-run-summary` had an unquoted `: ` in its
+  description, so `claude plugin eval` could not load it and every run exited 1.
 
 ### Changed
 - The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first

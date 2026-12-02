@@ -68,6 +68,46 @@ def yaml_scalar(raw: str) -> str:
     return raw
 
 
+# Characters that cannot start a YAML plain scalar. - ? : can, when a non-space follows.
+YAML_INDICATORS = set("[]{},#&*!|>'\"%@`")
+
+
+def yaml_value(raw: str, where: str) -> Any:
+    """A frontmatter value read by the YAML 1.2 rules for the forms this repo
+    writes: a quoted or plain scalar, or a flow sequence of plain scalars.
+    Anything a YAML parser would refuse, or read as something else, fails."""
+    if raw.startswith("'"):
+        assert re.fullmatch(r"'(?:[^']|'')*'", raw), f"{where}: unclosed single-quoted value"
+        return yaml_scalar(raw)
+    if raw.startswith('"'):
+        try:
+            return json.loads(raw)  # a JSON string is a YAML double-quoted scalar
+        except ValueError:
+            raise AssertionError(f"{where}: bad double-quoted value") from None
+    if raw.startswith("["):
+        assert raw.endswith("]") and not set(raw[1:-1]) & set("[]{}"), f"{where}: bad flow sequence"
+        return [yaml_value(item.strip(), where) for item in raw[1:-1].split(",")]
+    assert raw, f"{where}: empty value"
+    assert raw[0] not in YAML_INDICATORS and not re.match(r"[-?:](\s|$)", raw), f"{where}: quote this value"
+    assert ": " not in raw and not raw.endswith(":"), f"{where}: ': ' starts a mapping; quote this value"
+    assert " #" not in raw, f"{where}: ' #' starts a comment; quote this value"
+    return raw
+
+
+def yaml_frontmatter(path: Path) -> dict[str, Any]:
+    """The frontmatter of an eval file, parsed as a flat YAML mapping."""
+    match = re.match(r"^---\n(.*?)\n---\n", path.read_text(), re.S)
+    assert match, f"{path} has no frontmatter"
+    fields: dict[str, Any] = {}
+    for line in match.group(1).splitlines():
+        where = f"{path.relative_to(REPO)}: {line}"
+        key = re.match(r"([A-Za-z_][\w-]*):(?: (.*)|$)", line)
+        assert key, f"{where}: not a key: value line"
+        assert key.group(1) not in fields, f"{where}: repeated key"
+        fields[key.group(1)] = yaml_value((key.group(2) or "").strip(), where)
+    return fields
+
+
 def js_regex(pattern: str, text: str, flags: str = "") -> bool:
     """Grader regexes are JavaScript regexes; test them with JavaScript."""
     script = (
@@ -126,6 +166,15 @@ def test_case_files_follow_the_eval_reference(case):
     assert found, "a case needs at least one grader"
     for name, (meta, _) in found.items():
         assert meta.get("type") in GRADER_TYPES, f"{name}: bad type {meta.get('type')}"
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_frontmatter_parses_as_yaml(case):
+    """claude plugin eval reads frontmatter with a YAML parser, and one case file
+    it cannot load fails the whole run. split_frontmatter splits on the first
+    colon, so it cannot see an unquoted ': ' later in a value."""
+    for path in [EVALS / case / "prompt.md", *sorted((EVALS / case / "graders").glob("*.md"))]:
+        yaml_frontmatter(path)
 
 
 # Grader keys this suite uses, per type. claude plugin validate does not check
