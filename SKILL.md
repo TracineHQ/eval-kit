@@ -104,7 +104,7 @@ answers "at what n is the result a call, if the spread holds?", so it is larger.
 |---|---|---|
 | `improved` / `regressed` | p < 0.05 and the 95% CI reaches the target; direction from the shift and `--lower-is-better` | The shift with its 95% CI. If the CLI says the estimate is below the target, say so: the shift is real and the CI reaches the bar, but the best guess sits under it. |
 | `no_change` | The 95% CI rules out a shift of target or more | No meaningful change at this target. Not "no change at all": with reason `below_target` the shift is real, just smaller than the bar. |
-| `cant_tell` (underpowered) | The CI includes both zero and a shift of target in either direction | Not yet. Give the n the CLI reports: at the spread seen so far, the result at that n should be a call. A noisier fresh run can still come back can't tell with a new n; run fresh at that n, never top up. Do not call it a null result, and do not ship or revert on it. |
+| `cant_tell` (underpowered) | The CI includes both zero and a shift of target in either direction | Not yet. Give the n the CLI reports: at the spread seen so far, the result at that n should be a call. A noisier fresh run can still come back can't tell with a new n; run fresh at that n, never top up. With arms of unequal size the CLI can give no n and say to add runs: rerun both arms fresh at one size, at least `needed` from `--json`. Do not call it a null result, and do not ship or revert on it. |
 | `cant_tell` (zero spread) | Every run in both arms, or every item difference, is identical | Almost always a broken harness. Stop and inspect it before interpreting anything. The CI, p, and effect size are undefined (null in `--json`); do not put numbers on them. |
 
 If the output also warns that every run in one arm scored the same (`constantArm` in JSON), the
@@ -163,11 +163,12 @@ Without `--gate` a successful analysis always exits 0.
 In a merge check, 3 holds the merge: do not let it through, and do not report it as a
 regression. What comes next depends on why it held:
 
-- `cant_tell` (underpowered): rerun fresh at the n the CLI reports, without adding to the runs
-  already made.
+- A constant arm (`constantArm` set), whatever the verdict: first find out whether that arm is
+  at a ceiling or its harness is broken, as above. A rerun does not settle it. If the arm checks
+  out and the verdict is `cant_tell`, go on as in the next bullet.
+- `cant_tell` (underpowered): rerun fresh at the n the CLI reports, or with no n as in its row
+  above, without adding to the runs already made.
 - `cant_tell` (zero spread): inspect the harness, as in its row above. There is no n to rerun at.
-- A constant arm under `improved` or `no_change`: find out whether that arm is at a ceiling or its
-  harness is broken, as above. A rerun does not settle it.
 
 ## Reporting
 
