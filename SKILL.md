@@ -57,8 +57,9 @@ wastes the runs.
 
 `power` is exact (noncentral t, 80% power, alpha 0.05) and already per arm. From a baseline alone
 it assumes the variant's spread matches the baseline's, so treat it as a floor when the variant
-may be noisier; a two-arm pilot sizes from the pooled std of both arms instead. If `power` warns
-that there is no spread to size from, its n is the minimum, not a plan: check the harness first.
+may be noisier; a two-array pilot of runs sizes from the pooled std of both arms instead.
+If `power` warns that there is no spread to size from, its n is the minimum, not a plan: check
+the harness first.
 If it asks for more full runs than the user will ever do, that is the answer: the run-level
 design cannot see this shift. Recommend per-item scoring and the paired design instead of
 running five and hoping. `power` answers "can we detect a target-sized shift?" (80% of the
