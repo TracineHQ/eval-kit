@@ -332,6 +332,9 @@ function pooledStd(sdA, sdB) {
 function runPower(opts) {
   const target = parseTarget(opts.target);
   if (opts.gate) throw new UsageError('--gate is for compare; power has no verdict to gate on');
+  if (opts.baseline === '' || opts.variant === '') {
+    throw new UsageError('--baseline and --variant need a file path, or - for stdin');
+  }
   const pilotFiles = opts.baseline !== undefined || opts.variant !== undefined;
   if ([opts.std !== undefined, opts['sd-diff'] !== undefined, pilotFiles].filter(Boolean).length > 1) {
     throw new UsageError('give one spread source: --std, --sd-diff, or pilot files (--baseline, optionally --variant)');

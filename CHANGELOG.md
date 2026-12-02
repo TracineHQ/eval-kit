@@ -54,6 +54,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   for `--variant` or `--sd-diff`.
 - `power` ignored pilot files when `--std` or `--sd-diff` was also given, and `--std` beat
   `--sd-diff`, silently. It now asks for one spread source.
+- `power` with an empty `--variant` sized from the baseline alone; both CLIs now refuse an empty
+  `--baseline` or `--variant`, as `compare` does.
 - A repeated value flag silently used its last value; both CLIs now refuse it. `compare`
   refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring them.
 - `power` with both arms on stdin blamed the JSON; it now says only one can be `-`.

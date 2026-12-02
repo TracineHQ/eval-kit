@@ -474,6 +474,8 @@ def _run_power(args: Args) -> int:
     target = _parse_target(args.target)
     if args.gate:
         raise UsageError("--gate is for compare; power has no verdict to gate on")
+    if args.baseline == "" or args.variant == "":
+        raise UsageError("--baseline and --variant need a file path, or - for stdin")
     pilot_files = args.baseline is not None or args.variant is not None
     if sum([args.std is not None, args.sd_diff is not None, pilot_files]) > 1:
         raise UsageError("give one spread source: --std, --sd-diff, or pilot files (--baseline, optionally --variant)")

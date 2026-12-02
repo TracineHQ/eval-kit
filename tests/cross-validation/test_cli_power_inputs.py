@@ -130,8 +130,21 @@ def test_power_refuses_a_lone_baseline_keyed_by_item_id(tmp_path):
     assert_same_run(["power", "--sd-diff", "2.47", "--target", "1"])
 
 
+def test_power_refuses_an_empty_pilot_path(tmp_path):
+    # 0.2.0 power sized from the baseline alone when --variant was empty, e.g. "$UNSET".
+    message = "eval-kit: --baseline and --variant need a file path, or - for stdin\n"
+    base = _file(tmp_path, "b.json", BASE)
+    for args in (
+        ["--baseline", base, "--variant="],
+        ["--baseline", base, "--variant", ""],
+        ["--baseline=", "--variant", base],
+        ["--baseline", ""],
+    ):
+        assert_refused(["power", *args, "--target", "1"], message)
+
+
 def test_power_checks_run_in_order(tmp_path):
-    """--target first, then --gate, then one spread source, then one stdin."""
+    """--target first, then --gate, then an empty pilot path, then one spread source, then one stdin."""
     assert_refused(
         ["power", "--gate", "--std", "1", "--sd-diff", "1"],
         "eval-kit: --target is required: the smallest shift worth acting on\n",
@@ -139,6 +152,10 @@ def test_power_checks_run_in_order(tmp_path):
     assert_refused(
         ["power", "--target", "1", "--gate", "--std", "1", "--sd-diff", "1"],
         "eval-kit: --gate is for compare; power has no verdict to gate on\n",
+    )
+    assert_refused(
+        ["power", "--target", "1", "--std", "1", "--sd-diff", "1", "--variant="],
+        "eval-kit: --baseline and --variant need a file path, or - for stdin\n",
     )
     assert_refused(
         ["power", "--target", "1", "--std", "1", "--baseline", "-", "--variant", "-"],
