@@ -175,7 +175,7 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   a `--json` reader expects JSON; it now drops it. When the reader of its output left early
   (`eval-kit ... | head`), it printed a BrokenPipeError and exited 120; it now keeps the
   verdict's exit code and prints nothing. Any other failed write to stdout, such as a full disk or
-  a read-only fd, printed a traceback and exited 120; it now drops the output and keeps the exit
+  a read-only fd, printed the OSError and exited 120; it now drops the output and keeps the exit
   code, as the JS CLI does. On a full stdout pipe that another process had left non-blocking it
   also exited 120; it now waits for the reader and prints everything, as the JS CLI does.
 - Two parse errors read differently in the two CLIs. For `--help=1` the JS CLI printed Node's
