@@ -104,7 +104,7 @@ if (( pin_total == 0 )); then
   echo 'SKILL.md: no package pins'
 fi
 
-(cd python && uv lock)
-(cd python && uv run --locked --extra dev pytest ../tests/skill/test_skill_contract.py -k test_every_version_string_agrees -q)
+(cd python && bash ../scripts/ci-uv.sh lock)
+(cd python && bash ../scripts/ci-uv.sh run --locked --extra dev pytest ../tests/skill/test_skill_contract.py -k test_every_version_string_agrees -q)
 echo "bumped $old -> $version"
 git diff --name-only

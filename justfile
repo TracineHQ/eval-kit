@@ -4,11 +4,11 @@ set positional-arguments := true
 check:
     node --test js/test/*.test.mjs
     for f in js/cli.mjs $(find js/lib -name "*.mjs") js/examples/*.mjs js/test/*.mjs tests/cross-validation/bridge.mjs tests/skill/*.mjs; do node --check "$f"; done
-    cd python && uv run --locked --extra dev pytest
-    cd python && uv run --locked --extra dev pytest ../tests/cross-validation/ ../tests/skill/
-    cd python && uv run --locked --extra dev ruff check . ../tests
-    cd python && uv run --locked --extra dev ruff format --check . ../tests
-    cd python && uv run --locked --extra dev mypy
+    cd python && bash ../scripts/ci-uv.sh run --locked --extra dev pytest
+    cd python && bash ../scripts/ci-uv.sh run --locked --extra dev pytest ../tests/cross-validation/ ../tests/skill/
+    cd python && bash ../scripts/ci-uv.sh run --locked --extra dev ruff check . ../tests
+    cd python && bash ../scripts/ci-uv.sh run --locked --extra dev ruff format --check . ../tests
+    cd python && bash ../scripts/ci-uv.sh run --locked --extra dev mypy
 
 # Set every version string to VERSION and date the changelog.
 bump version:
