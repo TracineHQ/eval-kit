@@ -16,6 +16,11 @@ Python 3.12+:
 pip install tracine-eval-kit
 ```
 
+Install it into a virtual environment with Python 3.12+. The macOS system Python is 3.9, and
+Homebrew's refuses global installs (PEP 668). With uv,
+`uv venv --python 3.12 && uv pip install tracine-eval-kit` fetches a matching Python if you need
+one, or use `uv add tracine-eval-kit` inside a uv project.
+
 That gives you the library (`import eval_kit`) and one CLI under two names, `eval-kit` and
 `tracine-eval-kit`.
 

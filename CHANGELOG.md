@@ -59,6 +59,9 @@ on `power`, and more than one spread source on `power`.
   one-liners. The clone route moves under "From source".
 - The npm and PyPI pages say Beta, in the package descriptions and the package READMEs, as the
   plugin and the README do. The README no longer says the Python package is not on PyPI.
+- The PyPI page says to install into a Python 3.12+ virtual environment, since a bare
+  `pip install` fails on stock macOS (system Python 3.9, and PEP 668 under Homebrew), and gives
+  the uv commands that fetch a matching Python.
 - With no spread in either arm, `welchTTest` and `pairedTTest` give `t` the sign of `diff`, as
   scipy does. It was positive Infinity even when the variant scored lower. Check `se === 0`
   first, as before.
