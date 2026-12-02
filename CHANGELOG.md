@@ -68,7 +68,8 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   one-liners. The clone route moves under "From source".
 - The npm and PyPI pages say Beta, in the package descriptions and the package READMEs, as the
   plugin and the README do. The README no longer says the Python package is not on PyPI,
-  and names both registry packages.
+  and names both registry packages. Without Node, `SKILL.md` offers `uvx tracine-eval-kit` from
+  0.3.0, or a clone install, on Python 3.12+.
 - The PyPI page says to install into a Python 3.12+ virtual environment, since a bare
   `pip install` fails on stock macOS (system Python 3.9, and PEP 668 under Homebrew), and gives
   the uv commands that fetch a matching Python.
