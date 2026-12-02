@@ -10,7 +10,8 @@ Upgrading from 0.2.0: some input that 0.2.0 scored now exits 2 with a one-line r
 `compare` without `--gate` always exited 0, so a CI step that runs it can now fail. These entries
 are marked **Breaking** below: all-0/1 scores, an item id repeated in one file, a lone `power`
 pilot keyed by item id, a value flag given twice, `--std` or `--sd-diff` on `compare`, `--gate`
-on `power`, and more than one spread source on `power`.
+on `power`, more than one spread source on `power`, and an empty `--baseline` or `--variant` on
+`power`.
 
 ### Added
 - Python 3.14 in the supported versions. CI now runs it, Node 26, and the cross-validation
@@ -101,6 +102,8 @@ on `power`, and more than one spread source on `power`.
   it and asks for `--variant` or `--sd-diff`.
 - **Breaking:** `power` ignored pilot files when `--std` or `--sd-diff` was also given, and
   `--std` beat `--sd-diff`, silently. It now asks for one spread source.
+- **Breaking:** `power` with an empty `--variant` sized from the baseline alone; both CLIs now
+  refuse an empty `--baseline` or `--variant`, as `compare` does.
 - **Breaking:** A repeated value flag silently used its last value; both CLIs now refuse it.
   `compare` refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring
   them.
