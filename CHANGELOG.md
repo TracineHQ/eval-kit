@@ -72,7 +72,7 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   `pip install` fails on stock macOS (system Python 3.9, and PEP 668 under Homebrew), and gives
   the uv commands that fetch a matching Python.
 - With no spread in either arm, `welchTTest` and `pairedTTest` give `t` the sign of `diff`, as
-  scipy does. It was positive Infinity even when the variant scored lower. Check `se === 0`
+  scipy does. It was positive Infinity even when the variant scored higher. Check `se === 0`
   first, as before.
 - The README scope and `SKILL.md` cover lopsided paired changes on a small suite, where a few
   items move a lot and the rest hold still: the paired t-test can call `improved` several times as
