@@ -55,6 +55,16 @@ def test_descriptive_stats_uses_bessel_corrected_sample_variance_n_minus_1():
     assert s.std == math.sqrt(2.5)
 
 
+def test_descriptive_stats_ci_uses_the_t_quantile_at_n_minus_1():
+    # scipy.stats.ttest_1samp(x, 0).confidence_interval(0.95). The z quantile
+    # would give margins of 1.386 and 0.784.
+    s = descriptive_stats([1, 2, 3, 4, 5])
+    assert s.ci_margin == pytest.approx(1.963243161477557, abs=1e-9)
+    assert s.ci_lo == pytest.approx(1.0367568385224428, abs=1e-9)
+    assert s.ci_hi == pytest.approx(4.963243161477557, abs=1e-9)
+    assert descriptive_stats([0.1, 0.9]).ci_margin == pytest.approx(5.082481894469878, abs=1e-9)
+
+
 def test_descriptive_stats_cv_uses_abs_mean_to_avoid_sign_errors_near_zero():
     # Regression: pre-fix, a negative mean produced a negative CV.
     s = descriptive_stats([-10, -12, -8, -11, -9])

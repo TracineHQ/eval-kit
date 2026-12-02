@@ -129,6 +129,26 @@ def test_descriptive_stats_parity(values):
     assert js["ciHi"] == pytest.approx(py.ci_hi, abs=EXACT)
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        [0.1, 0.9],
+        [1, 2, 3, 4, 5],
+        [-10, -12, -8, -11, -9],
+        [82, 85, 79, 88, 81, 84, 86, 80, 83, 87],
+        [100, 0, 100, 0, 100, 0],
+    ],
+)
+def test_descriptive_stats_ci_matches_scipy(values):
+    """The parity test above passes if both bindings take the same wrong
+    quantile, z for t say. This one holds each CI to scipy's."""
+    ci = sp.ttest_1samp(values, 0).confidence_interval(0.95)
+    js = run_js("stats", values)
+    py = descriptive_stats(values)
+    assert (js["ciLo"], js["ciHi"]) == pytest.approx((ci.low, ci.high), abs=EXACT)
+    assert (py.ci_lo, py.ci_hi) == pytest.approx((ci.low, ci.high), abs=EXACT)
+
+
 def test_descriptive_stats_empty_returns_null():
     """Empty input must produce null/None in both bindings."""
     assert run_js("stats", []) is None

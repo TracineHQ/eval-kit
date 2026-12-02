@@ -41,6 +41,17 @@ test('stats() uses Bessel-corrected sample variance (n-1)', () => {
   assert.equal(s.std, Math.sqrt(2.5));
 });
 
+test('stats() CI uses the t quantile at n - 1', () => {
+  // scipy.stats.ttest_1samp(x, 0).confidence_interval(0.95). The z quantile
+  // would give margins of 1.386 and 0.784.
+  const s = stats([1, 2, 3, 4, 5]);
+  assert.ok(Math.abs(s.ciMargin - 1.963243161477557) < 1e-9, String(s.ciMargin));
+  assert.ok(Math.abs(s.ciLo - 1.0367568385224428) < 1e-9, String(s.ciLo));
+  assert.ok(Math.abs(s.ciHi - 4.963243161477557) < 1e-9, String(s.ciHi));
+  const m = stats([0.1, 0.9]).ciMargin;
+  assert.ok(Math.abs(m - 5.082481894469878) < 1e-9, String(m));
+});
+
 test('stats() CV uses Math.abs(mean) to avoid sign errors near zero', () => {
   // Regression: pre-fix, a negative mean produced a negative CV.
   const s = stats([-10, -12, -8, -11, -9]);
