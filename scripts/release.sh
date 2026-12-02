@@ -122,15 +122,19 @@ setup() {
     missing='create the npm org tracinehq'
   fi
   envs=$(gh api "repos/$SLUG/environments" --jq '[.environments[].name | ascii_downcase]') || fail_step setup 'cannot read environments'
-  local absent=''
+  # As release.yml's setup notes say: pypi has a required reviewer, npm has none (npm stage
+  # approve is its human gate), and both are limited to v* tags. This checks the names only.
+  local how
   for name in pypi npm; do
     if ! printf '%s' "$envs" | jq -e --arg name "$name" 'index($name) != null' >/dev/null; then
-      absent="${absent}${absent:+ and }$name"
+      if [[ $name == pypi ]]; then
+        how="with a required reviewer, limited to v* tags (https://github.com/$SLUG/settings/environments); add the PyPI pending publisher: project $PYPI_PKG, owner TracineHQ, repo eval-kit, workflow release.yml, environment pypi"
+      else
+        how="with no required reviewer, limited to v* tags (https://github.com/$SLUG/settings/environments)"
+      fi
+      missing="${missing}${missing:+; }create environment $name $how"
     fi
   done
-  if [[ -n $absent ]]; then
-    missing="${missing}${missing:+; }create environments $absent, each with a required reviewer, limited to v* tags (https://github.com/$SLUG/settings/environments); add the PyPI pending publisher: project $PYPI_PKG, owner TracineHQ, repo eval-kit, workflow release.yml, environment pypi"
-  fi
   [[ -z $missing ]] || wait_step setup "$missing"
   step setup 'done' 'npm scope tracinehq, environments pypi and npm'
 }
