@@ -210,8 +210,9 @@ are roughly continuous. It does not do:
 
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
-- **Small-n pass/fail accuracy.** For binary per-item scores with fewer than a few hundred items,
-  t- and z-based intervals are unreliable; use exact binomial or Bayesian methods.
+- **Pass/fail scores.** When every score is 0 or 1, a t-test misstates p if few items flip between
+  the arms, whatever the suite size. The CLI still accepts such input, so check first. For the
+  same items in both arms use McNemar's exact test; otherwise use exact binomial or Bayesian methods.
 - **Bootstrap or rank-based tests.**
 
 For those, [evalstats](https://github.com/ianarawjo/evalstats) and
