@@ -34,7 +34,8 @@ def test_package_readmes_use_absolute_links(package):
     readme = (REPO / package / "README.md").read_text()
     targets = re.findall(r"\]\(([^)\s]+)", readme)
     assert targets, f"{package}/README.md has no links to check"
-    relative = [t for t in targets if t.startswith(("../", "./"))]
+    # Anything else, LICENSE or docs/x.md as much as ../x, resolves against the registry page.
+    relative = [t for t in targets if not t.startswith(("http://", "https://", "mailto:", "#"))]
     assert not relative, f"{package}/README.md links break on the registry page: {relative}"
 
 
