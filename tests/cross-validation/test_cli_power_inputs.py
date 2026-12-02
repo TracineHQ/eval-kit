@@ -146,11 +146,11 @@ def test_power_refuses_an_empty_pilot_path(tmp_path):
 def test_power_checks_run_in_order(tmp_path):
     """--target first, then --gate, then an empty pilot path, then one spread source, then one stdin."""
     assert_refused(
-        ["power", "--gate", "--std", "1", "--sd-diff", "1"],
+        ["power", "--gate", "--std", "1", "--sd-diff", "1", "--variant="],
         "eval-kit: --target is required: the smallest shift worth acting on\n",
     )
     assert_refused(
-        ["power", "--target", "1", "--gate", "--std", "1", "--sd-diff", "1"],
+        ["power", "--target", "1", "--gate", "--std", "1", "--sd-diff", "1", "--variant="],
         "eval-kit: --gate is for compare; power has no verdict to gate on\n",
     )
     assert_refused(
