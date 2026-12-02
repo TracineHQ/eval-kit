@@ -573,15 +573,23 @@ def public_files() -> list[str]:
 
 def test_public_copy_has_no_long_dashes():
     """Public text writes -- or rewrites the sentence. Every text file in the
-    repo is public: manifests, templates, package metadata and code included."""
+    repo is public: manifests, templates, package metadata and code included.
+    A file with a NUL byte is binary and skipped; any other file must be UTF-8,
+    so a dash in another encoding cannot slip past as binary."""
     found = []
+    not_utf8 = []
     for name in public_files():
         path = REPO / name
         if not path.is_file():  # deleted in the work tree, still in the index
             continue
+        data = path.read_bytes()
+        if b"\0" in data:
+            continue
         try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:  # binary
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            not_utf8.append(name)
             continue
         found += [f"{label} in {name}" for dash, label in DASHES.items() if dash in text]
+    assert not not_utf8, f"text files that are not UTF-8: {not_utf8}"
     assert not found, found

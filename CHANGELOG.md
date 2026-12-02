@@ -29,7 +29,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `ignores-single-run-summary`.
   `zero-spread-harness` is now `constant-baseline`, which is what it tests. `tests/skill/`
   checks a prompt that shows every call against the per-item means in its answer key, rubric
-  numbers against the CLI's shift, and public text for emdashes.
+  numbers against the CLI's shift, and every tracked and untracked, not ignored, text file
+  outside evals/results/ for em and en dashes. A file without a NUL byte that is not UTF-8
+  fails the check.
 
 ### Changed
 - The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first
