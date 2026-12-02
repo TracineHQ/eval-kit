@@ -1019,7 +1019,9 @@ def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str
             pass
     filler -= len(os.read(r, room))
     pipes: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, stream: w}
-    proc = subprocess.Popen(cmd + argv, cwd=REPO, **pipes)
+    # Without PYTHONUNBUFFERED, so the buffered case stays buffered; the other gets -u.
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+    proc = subprocess.Popen(cmd + argv, cwd=REPO, env=env, **pipes)
     os.close(w)
     with contextlib.suppress(subprocess.TimeoutExpired):
         proc.wait(timeout=1.5)  # a CLI that drops its output exits before the drain
@@ -1039,13 +1041,15 @@ def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
 @pytest.mark.parametrize("unbuffered", [False, True], ids=["buffered", "unbuffered"])
-@pytest.mark.parametrize("output", ["text", "json", "help", "usage error"])
+@pytest.mark.parametrize("output", ["text", "json", "help", "usage error", "long usage error"])
 def test_cli_waits_out_a_full_non_blocking_pipe(scores, output, unbuffered):
     """A full pipe that something sharing it left O_NONBLOCK fails a write with
     EAGAIN. That is not a failed write: both CLIs wait for the reader and print
     every byte, on stdout and on stderr. Python dropped the output, or all of it
     past the room left. Under -u (or PYTHONUNBUFFERED) its stream writes to the
-    fd directly and returns a short count instead of raising, and it still did."""
+    fd directly and returns a short count instead of raising, and it still did.
+    The long usage error is larger than the pipe, so the buffered write itself
+    raises BlockingIOError, not only the flush."""
     compare = ["compare", "--baseline", scores("b.json", [80] * 5), "--variant", scores("v.json", [85] * 5)]
     compare += ["--target", "3", "--gate"]
     argv, code, stream = {
@@ -1053,6 +1057,7 @@ def test_cli_waits_out_a_full_non_blocking_pipe(scores, output, unbuffered):
         "json": ([*compare, "--json"], 3, "stdout"),
         "help": (["--help"], 0, "stdout"),
         "usage error": (["compare", "--nope"], 2, "stderr"),
+        "long usage error": (["compare", "--" + "x" * 100000], 2, "stderr"),
     }[output]
     expected = subprocess.run(["node", str(JS_CLI), *argv], capture_output=True, cwd=REPO, timeout=60)
     want, other = (expected.stdout, expected.stderr) if stream == "stdout" else (expected.stderr, expected.stdout)
