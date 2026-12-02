@@ -160,6 +160,21 @@ test('welchTTest() reads two arms at the same constant decimal as identical', ()
   assert.equal(stats(Array(10).fill(0.1)).mean, 0.1);
 });
 
+test('stats() and welchTTest() take the plain mean when scores are more than DBL_MAX apart', () => {
+  // Regression: the deviations from the first score overflowed, so the mean
+  // came out -Infinity and std NaN. 0.2.0's plain mean is finite here.
+  const a = [1.5e308, -1.5e308, 1e308];
+  const b = [1, 2, 3];
+  const s = stats(a);
+  assert.equal(s.mean, 1e308 / 3);
+  assert.equal(s.std, Infinity);
+  for (const [x, y, sign] of [[a, b, 1], [b, a, -1]]) {
+    const r = welchTTest(x, y);
+    assert.ok(Number.isFinite(r.diff) && Math.sign(r.diff) === sign, String(r.diff));
+    assert.ok(Number.isNaN(r.t) && Number.isNaN(r.p));
+  }
+});
+
 test('welchTTest() pins t, df and p at unequal variances', () => {
   // scipy.stats.ttest_ind([80,81,82,83,84], [70,60,80,50,90], equal_var=False)
   const r = welchTTest([80, 81, 82, 83, 84], [70, 60, 80, 50, 90]);

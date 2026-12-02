@@ -137,8 +137,14 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
     # Sum deviations from the first value: a constant array's mean is then that
     # value exactly, whatever n. A plain mean drifts by an ulp with n, so two
     # arms at the same 0.1 would differ by 1e-17 and read as significant.
-    dev = arr - arr[0]
-    mean = float(arr[0]) + float(dev.mean())
+    # Scores more than DBL_MAX apart overflow those deviations; take the plain
+    # mean there, and the std of the scores themselves.
+    with np.errstate(over="ignore", invalid="ignore"):
+        dev = arr - arr[0]
+        mean = float(arr[0]) + float(dev.mean())
+    if not isfinite(mean):
+        mean = float(arr.mean())
+        dev = arr
     # Identical values have zero spread, up to floating-point dust (0.1 + 0.2
     # vs 0.3); don't let rounding say otherwise.
     lo, hi = float(arr.min()), float(arr.max())

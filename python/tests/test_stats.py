@@ -173,6 +173,23 @@ def test_welch_t_test_reads_two_arms_at_the_same_constant_decimal_as_identical()
     assert descriptive_stats([0.1] * 10).mean == 0.1
 
 
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+def test_descriptive_stats_and_welch_t_test_take_the_plain_mean_when_scores_are_more_than_dbl_max_apart():
+    # Regression: the deviations from the first score overflowed, so the mean
+    # came out -inf, std nan, and welch_t_test(a, b) raised ZeroDivisionError.
+    # 0.2.0's plain mean is finite here; the std still overflows, as it did.
+    a, b = [1.5e308, -1.5e308, 1e308], [1.0, 2.0, 3.0]
+    s = descriptive_stats(a)
+    assert s is not None
+    assert s.mean == 1e308 / 3
+    assert s.std == math.inf
+    for x, y, sign in [(a, b, 1), (b, a, -1)]:
+        r = welch_t_test(x, y)
+        assert r is not None
+        assert math.isfinite(r.diff) and math.copysign(1, r.diff) == sign, r.diff
+        assert math.isnan(r.t) and math.isnan(r.p)
+
+
 def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():
     # scipy.stats.ttest_ind([80,81,82,83,84], [70,60,80,50,90], equal_var=False)
     r = welch_t_test([80, 81, 82, 83, 84], [70, 60, 80, 50, 90])

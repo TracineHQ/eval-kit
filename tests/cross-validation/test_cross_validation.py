@@ -173,6 +173,26 @@ def test_non_finite_scores_are_null_in_both(bad):
     assert paired_t_test([1, 2, 3], [1, bad, 3]) is None
 
 
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+def test_scores_more_than_dbl_max_apart_take_the_plain_mean_in_both():
+    """Finite scores more than DBL_MAX apart overflow the deviations from the
+    first score. Both bindings fall back to the plain mean, as 0.2.0 took it,
+    instead of a mean of -inf and, from Python's Welch, a ZeroDivisionError
+    that depended on the argument order."""
+    a, b = [1.5e308, -1.5e308, 1e308], [1.0, 2.0, 3.0]
+    js_stats, py_stats = run_js("stats", a), descriptive_stats(a)
+    assert py_stats is not None
+    assert js_stats["mean"] == py_stats.mean == 1e308 / 3
+    assert js_stats["std"] == py_stats.std == math.inf
+    for x, y in [(a, b), (b, a)]:
+        js, py = run_js("welchTTest", x, y), welch_t_test(x, y)
+        assert py is not None
+        assert js["diff"] == py.diff and math.isfinite(py.diff)
+        assert js["glassD"] == py.glass_d
+        assert math.isnan(js["t"]) and math.isnan(py.t)
+        assert math.isnan(js["p"]) and math.isnan(py.p)
+
+
 # ---------------------------------------------------------------------------
 # welch_t_test / welchTTest parity
 # ---------------------------------------------------------------------------

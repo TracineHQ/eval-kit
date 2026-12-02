@@ -336,8 +336,14 @@ export function stats(values) {
   // Sum deviations from the first value: a constant array's mean is then that
   // value exactly, whatever n. A plain sum / n drifts by an ulp with n, so two
   // arms at the same 0.1 would differ by 1e-17 and read as significant.
-  const v0 = values[0];
-  const offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  // Scores more than DBL_MAX apart overflow those deviations; take the plain
+  // mean there, and deviations from it.
+  let v0 = values[0];
+  let offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  if (!Number.isFinite(v0 + offset)) {
+    v0 = 0;
+    offset = values.reduce((s, v) => s + v, 0) / n;
+  }
   const mean = v0 + offset;
   let min = values[0], max = values[0];
   for (let i = 1; i < n; i++) {
