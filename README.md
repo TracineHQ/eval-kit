@@ -112,17 +112,15 @@ and token except the last digits of computed floats, which the cross-validation 
   exits 1, which `--gate` reads as regressed.
 - A score path with a trailing slash (`base.json/`) is an error in JS (exit 2); Python reads
   `base.json`.
-- The bindings sum scores in a different order, so from scores of about 4e6 a printed mean can
-  differ in its last digit, and with it the shift and the amount in the verdict sentence. From
-  about 1e12 the spread can too. It is rare at first and more common as scores grow.
-- JS finds the t critical value by bisection, which stops up to about 4e-12 from scipy's. So a
-  printed CI bound can differ in its last digit at any scale, more often as the CI widens. With
-  scores spread from 0 to 1e8 that is about 1 comparison in 1,000; to 1e9, 1 in 100; to 1e10,
-  1 in 20.
-- In `--json`, computed floats agree to about 1e-13 of the scores' size, so a CI bound that
-  lands near zero can differ by more than 1e-9 once scores reach about 1e4. A `--target` within
-  that difference of a CI bound can get a different verdict and exit code, and one that close to
-  the CI width some run count would give can get a `needed` one apart.
+- The computed numbers can differ slightly. JS finds the t critical value by bisection, where
+  Python calls scipy, whose precision varies by version, and the two sum scores in a different
+  order. So a printed number can differ in its last digit (or print `0.00` against `+0.00`),
+  more often as scores grow. A float in `--json` can differ in its last digits, and in more of
+  them when it lands near zero from large scores, as a CI bound can.
+- When a CI bound sits within that difference of zero or of the `--target`, or the target sits
+  that close to the CI width some run count would give, the two CLIs can give a different
+  verdict and exit code, or a different N in "Resolving it takes N" (`needed` in `--json`).
+  This holds for the text output and `--json` alike.
 - The error text, not the exit code, differs for a flag with a negative value after `--`, a
   path that is not valid UTF-8, and a score file that fails to read for any reason but a missing
   file, EACCES, a directory, ENOTDIR, ELOOP or a name too long. For the others (a socket,

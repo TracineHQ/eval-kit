@@ -191,15 +191,14 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
 - The README's claim that both CLIs print the same text, errors and exit codes now names the
   known exceptions. Python cannot start when stdin is a directory and exits 1, where the JS CLI
   exits 2 (or runs, when no arm reads stdin). Python reads a score path with a trailing slash
-  that JS refuses. From scores of about 4e6 a printed mean or shift can differ in its last digit,
-  as the bindings sum in a different order. A printed CI bound can differ at any scale, more often
-  as scores grow, as JS's t critical value can be a few 1e-12 off scipy's. From about 1e4 a
-  `--json` CI bound near zero can differ by more than 1e-9. A `--target` within that difference
-  of a CI bound can get a different verdict and exit code, and one that close to the CI width
-  some run count would give, a `needed` one apart.
-  Uncommon read errors and a few odd inputs get different error text with the same exit code,
-  and a non-blocking stdin can change the exit code. It also says the tests hold `--json` floats
-  to 1e-9 only on scores of everyday size.
+  that JS refuses. The computed numbers can differ slightly, since JS finds the t critical value
+  by bisection where Python calls scipy, and the two sum scores in a different order. So a
+  printed number can differ in its last digit, and when a CI bound sits that close to zero or to
+  the `--target`, or the target that close to the CI width some run count would give, so can the
+  verdict, the exit code and the run count it takes to resolve. Uncommon read errors and a few
+  odd inputs get different error text with the same exit code, and a non-blocking stdin can
+  change the exit code. It also says the tests hold `--json` floats to 1e-9 only on scores of
+  everyday size.
 
 ## [0.2.0] - 2026-10-15
 
