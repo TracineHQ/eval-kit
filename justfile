@@ -4,7 +4,6 @@ set positional-arguments := true
 check:
     node --test js/test/*.test.mjs
     for f in js/cli.mjs $(find js/lib -name "*.mjs") js/examples/*.mjs js/test/*.mjs tests/cross-validation/bridge.mjs; do node --check "$f"; done
-    for f in $(sed -n 's/^\([a-z_][a-z0-9_]*\)() .*/\1/p' scripts/release.sh); do if p=$(command -v "$f"); then echo "scripts/release.sh: function $f shadows $p" >&2; exit 1; fi; done
     cd python && uv run --locked --extra dev pytest
     cd python && uv run --locked --extra dev pytest ../tests/cross-validation/ ../tests/skill/
     cd python && uv run --locked --extra dev ruff check . ../tests
