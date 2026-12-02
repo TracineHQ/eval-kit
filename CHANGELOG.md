@@ -194,7 +194,9 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   that JS refuses. From scores of about 4e6 a printed mean or shift can differ in its last digit,
   as the bindings sum in a different order. A printed CI bound can differ at any scale, more often
   as scores grow, as JS's t critical value can be a few 1e-12 off scipy's. From about 1e4 a
-  `--json` CI bound near zero can differ by more than 1e-9.
+  `--json` CI bound near zero can differ by more than 1e-9. A `--target` within that difference
+  of a CI bound can get a different verdict and exit code, and one that close to the CI width
+  some run count would give, a `needed` one apart.
   Uncommon read errors and a few odd inputs get different error text with the same exit code,
   and a non-blocking stdin can change the exit code. It also says the tests hold `--json` floats
   to 1e-9 only on scores of everyday size.

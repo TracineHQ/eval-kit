@@ -120,7 +120,9 @@ and token except the last digits of computed floats, which the cross-validation 
   scores spread from 0 to 1e8 that is about 1 comparison in 1,000; to 1e9, 1 in 100; to 1e10,
   1 in 20.
 - In `--json`, computed floats agree to about 1e-13 of the scores' size, so a CI bound that
-  lands near zero can differ by more than 1e-9 once scores reach about 1e4.
+  lands near zero can differ by more than 1e-9 once scores reach about 1e4. A `--target` within
+  that difference of a CI bound can get a different verdict and exit code, and one that close to
+  the CI width some run count would give can get a `needed` one apart.
 - The error text, not the exit code, differs for a flag with a negative value after `--`, a
   path that is not valid UTF-8, and a score file that fails to read for any reason but a missing
   file, EACCES, a directory, ENOTDIR, ELOOP or a name too long. For the others (a socket,
