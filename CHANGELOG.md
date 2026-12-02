@@ -124,6 +124,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   as regressed. Both CLIs now print one line, `eval-kit: internal error, a bug in eval-kit and not
   in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues`, and exit 2. The
   help text, the README exit table and `SKILL.md` say so.
+- README corrections. Power analysis does switch to a normal approximation past a noncentrality of
+  37, in both bindings, where power is above 0.99 and the n does not change. A fresh run at the
+  resolving N usually resolves a `cant_tell`, but a noisier one can come back with a new, larger
+  N; `SKILL.md` says the same. And `glassD = 99` from a constant baseline can come with spread in
+  the variant, a finite `t` and `se` above 0, so the README now says to check
+  `baselineStd === 0`, not `se === 0`.
 - At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
   `power` said the target was too small for the spread, where the answer is 2. Python crashed
   with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.
