@@ -136,24 +136,33 @@ setup() {
 }
 
 cut_step() {
-  local prs pr state number url body_file output file
+  local prs pr number url body_file output file closed
   if [[ $cur == "$version" ]]; then step cut 'done' "main carries $version"; return; fi
   prs=$(gh pr list -R "$SLUG" --state all --search "\"Cut $version release\" in:title" --json number,title,state,url) || fail_step cut 'cannot read release PRs'
-  pr=$(printf '%s' "$prs" | jq -c --arg title "Cut $version release" '[.[] | select(.title == $title)][0] // empty')
+  # A closed PR is history, not the cut: only an open or merged one counts.
+  pr=$(printf '%s' "$prs" | jq -c --arg title "Cut $version release" '[.[] | select(.title == $title and .state != "CLOSED")][0] // empty')
+  closed=$(printf '%s' "$prs" | jq -r --arg title "Cut $version release" '[.[] | select(.title == $title and .state == "CLOSED") | .number][0] // empty')
   if [[ -n $pr ]]; then
     number=$(printf '%s' "$pr" | jq -r .number)
-    state=$(printf '%s' "$pr" | jq -r .state)
     url=$(printf '%s' "$pr" | jq -r .url)
     pr_number=$number
     pr_url=$url
-    if [[ $state == CLOSED ]]; then
-      fail_step cut "PR #$number was closed: reopen it or delete branch release/$version"
-    fi
     step cut 'done' "PR #$number Cut $version release $url"
     return
   fi
   if [[ -n $(git -C "$repo" ls-remote origin "refs/heads/release/$version") ]]; then
-    wait_step cut "open the PR for release/$version: gh pr create -R $SLUG --base main --head release/$version --title \"Cut $version release\" --body-file <the $version section of CHANGELOG.md on that branch>"
+    if [[ -n $closed ]]; then
+      wait_step cut "PR #$closed for release/$version was closed: gh pr reopen $closed -R $SLUG, or delete the branch (git push origin --delete release/$version; git branch -D release/$version) and re-run to cut again"
+    fi
+    if (( dry )); then dry_action cut "open the PR for the pushed release/$version with its $version changelog section as the body"; fi
+    body_file="$http_dir/notes.md"
+    git -C "$repo" fetch -q origin "release/$version" >&2 || fail_step cut "cannot fetch release/$version"
+    git -C "$repo" show "FETCH_HEAD:CHANGELOG.md" | awk -v h="## [$version]" 'index($0, h) == 1 {on=1;next} /^## \[/{on=0} on' > "$body_file"
+    [[ -s $body_file ]] || fail_step cut "no $version changelog section on release/$version"
+    output=$(gh pr create -R "$SLUG" --base main --head "release/$version" --title "Cut $version release" --body-file "$body_file") || fail_step cut 'PR creation failed: open it from release branch'
+    pr_url=$output
+    step cut next "PR $output"
+    return
   fi
   if git -C "$repo" show-ref --verify --quiet "refs/heads/release/$version"; then
     fail_step cut "local branch release/$version is left from an earlier run: push it (git push -u origin release/$version) or delete it (git branch -D release/$version)"
