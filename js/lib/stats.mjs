@@ -222,9 +222,14 @@ function normalUpperTail(x) {
 
 // Noncentral t CDF, P(T <= t), after Lenth (1989), Applied Statistics AS 243.
 // Poisson weights are carried in log space so large noncentrality does not
-// underflow. Absolute error against scipy is under 1e-12 for |nc| <= 37 and
-// df up to 1e9; used for power only. Past |nc| ~ 38 the recurrences lose everything, so switch to the
-// normal approximation (Abramowitz & Stegun 26.7.10), where power is ~1 anyway.
+// underflow. Used for power only, at t = +-tCritical(df), where its absolute
+// error against scipy.stats.nct is under 1e-12 for |nc| <= 37 and df up to
+// 1e9. Off that t, at large df, both drift: scipy by up to about 4e-9 near
+// t = 3, and this code by up to about 6e-12 near t = 3.2 to 3.5 at df 1e9,
+// where x * b passes 5 and regIncompleteBeta takes over. Do not test it
+// against scipy off the critical value. Past |nc| ~ 38 the recurrences lose
+// everything, so switch to the normal approximation (Abramowitz & Stegun
+// 26.7.10), where power is ~1 anyway.
 function noncentralTCdf(t, df, nc) {
   if (Math.abs(nc) > 37) {
     const z = (t * (1 - 1 / (4 * df)) - nc) / Math.sqrt(1 + (t * t) / (2 * df));
