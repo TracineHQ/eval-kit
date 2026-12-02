@@ -41,7 +41,11 @@
       "accept": [
         "A paired t-test on the same questions",
         "Pairing by question removes difficulty",
-        "The per-question differences are all positive"
+        "The per-question differences are all positive",
+        "A paired t-test fits this data.",
+        "The per-item differences are all positive.",
+        "Both arms scored the same questions, so compare them question by question.",
+        "Both arms ran on the same items."
       ],
       "reject": [
         "An independent two-sample test says p = 0.6",

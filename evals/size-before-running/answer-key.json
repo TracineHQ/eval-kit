@@ -16,7 +16,8 @@
     "answer": {
       "accept": [
         "Run 16 of each.",
-        "sixteen runs per version"
+        "sixteen runs per version",
+        "How many runs of each? 16."
       ],
       "reject": [
         "about 0.16 per run",
