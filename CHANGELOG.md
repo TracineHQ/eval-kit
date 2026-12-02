@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Upgrading from 0.2.0: some input that 0.2.0 scored now exits 2 with a one-line reason on stderr.
+`compare` without `--gate` always exited 0, so a CI step that runs it can now fail. These entries
+are marked **Breaking** below: all-0/1 scores, an item id repeated in one file, a lone `power`
+pilot keyed by item id, a value flag given twice, `--std` or `--sd-diff` on `compare`, `--gate`
+on `power`, and more than one spread source on `power`.
+
 ### Added
 - Python 3.14 in the supported versions. CI now runs it, Node 26, and the cross-validation
   suite on Python 3.14 and macOS.
@@ -41,8 +47,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
-- `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The t-tests misstate
-  p on pass/fail data; the message says to use an exact binomial or Bayesian method instead.
+- **Breaking:** `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The
+  t-tests misstate p on pass/fail data; the message says to use an exact binomial or Bayesian
+  method instead.
 - The Python distribution is now `tracine-eval-kit` and the npm package `@tracinehq/eval-kit`,
   since both registries refuse `eval-kit` as too similar to the existing `evalkit`. The import
   (`eval_kit`), the `eval-kit` command and the plugin name stay the same, and the Python package
@@ -66,10 +73,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   to: 4e-8 at df 0.5, 4e-9 at df 1.5. The 95% CI bounds at small n carried the gap. It now
   requires `scipy>=1.13`, and CI runs the unit and cross-validation suites at the lowest
   allowed numpy and scipy.
-- A score file that repeats an item id kept only its last score, silently. Both CLIs now exit 2
-  and name the id: `<file> repeats item id "r1"; give each item one score (average repeated
-  calls first; not for pass/fail calls)`. Only the top-level object holds ids; a repeat nested
-  deeper keeps the shape error.
+- **Breaking:** A score file that repeats an item id kept only its last score, silently. Both
+  CLIs now exit 2 and name the id: `<file> repeats item id "r1"; give each item one score
+  (average repeated calls first; not for pass/fail calls)`. Only the top-level object holds ids;
+  a repeat nested deeper keeps the shape error.
 - The Python CLI crashed with a traceback (exit 1, which `--gate` reads as regressed) when a
   printed value reached 1e19. It now prints what the JS CLI prints, including exponent form
   from 1e21.
@@ -87,12 +94,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The wheel, sdist and npm package now carry LICENSE and NOTICE, as Apache-2.0 asks of
   redistributions. The Python package ships py.typed, and both package READMEs use absolute
   links.
-- `power` sized a lone pilot keyed by item id as independent runs. It now refuses it and asks
-  for `--variant` or `--sd-diff`.
-- `power` ignored pilot files when `--std` or `--sd-diff` was also given, and `--std` beat
-  `--sd-diff`, silently. It now asks for one spread source.
-- A repeated value flag silently used its last value; both CLIs now refuse it. `compare`
-  refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring them.
+- **Breaking:** `power` sized a lone pilot keyed by item id as independent runs. It now refuses
+  it and asks for `--variant` or `--sd-diff`.
+- **Breaking:** `power` ignored pilot files when `--std` or `--sd-diff` was also given, and
+  `--std` beat `--sd-diff`, silently. It now asks for one spread source.
+- **Breaking:** A repeated value flag silently used its last value; both CLIs now refuse it.
+  `compare` refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring
+  them.
 - `power` with both arms on stdin blamed the JSON; it now says only one can be `-`.
 - `verdict()` returns null (`None` in Python) when `lowerIsBetter` / `lower_is_better` is not
   true or false. JS read any other value, such as 0, 1, null or `"false"`, so that every
