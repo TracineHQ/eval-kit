@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from test_verdict_and_cli import JS_CLI, REPO, _raw, run_both  # noqa: E402
 
 SHAPE = 'must be a JSON array of numbers or an object of {"item id": number}'
-REPEAT_HINT = "give each item one score (average repeated calls first)"
+REPEAT_HINT = "give each item one score (average repeated calls first; not for pass/fail calls)"
 
 
 def both(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:

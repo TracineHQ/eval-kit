@@ -874,7 +874,7 @@ def test_cli_refuses_a_repeated_item_id(cli, tmp_path):
 
     base = raw('{"r1":1.9,"r1":2.4,"r1":2.1,"r2":3.0,"r2":3.3,"r3":1.2}')
     vari = raw('{"r1":1.6,"r2":2.9,"r3":1.0}')
-    hint = "give each item one score (average repeated calls first)"
+    hint = "give each item one score (average repeated calls first; not for pass/fail calls)"
     r = cli("compare", "--baseline", base, "--variant", vari, "--target", "1", "--lower-is-better")
     assert r == (2, "", f'eval-kit: {base} repeats item id "r1"; {hint}\n')
     # The first id whose second occurrence comes first, decoded and quoted.

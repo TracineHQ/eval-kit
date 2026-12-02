@@ -179,7 +179,7 @@ function readScores(path) {
   }
   const repeat = firstRepeat(rawKeys);
   if (repeat !== null) {
-    throw new UsageError(`${name} repeats item id ${quoteId(repeat)}; give each item one score (average repeated calls first)`);
+    throw new UsageError(`${name} repeats item id ${quoteId(repeat)}; give each item one score (average repeated calls first; not for pass/fail calls)`);
   }
   const values = Array.isArray(data) ? data : data && typeof data === 'object' ? Object.values(data) : null;
   if (!values || !values.every((v) => typeof v === 'number' && Number.isFinite(v))) {

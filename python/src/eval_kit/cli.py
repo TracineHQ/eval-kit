@@ -247,7 +247,10 @@ def _read_scores(path: str) -> dict[str, Any]:
     # Only the top-level object holds item ids; a nested one fails the shape check.
     if isinstance(data, _JsonObject) and data.repeated is not None:
         repeated = _quote_id(data.repeated)
-        raise UsageError(f"{name} repeats item id {repeated}; give each item one score (average repeated calls first)")
+        raise UsageError(
+            f"{name} repeats item id {repeated}; give each item one score "
+            "(average repeated calls first; not for pass/fail calls)"
+        )
     if isinstance(data, dict):
         data = _js_key_order(data)
     raw_values = list(data.values()) if isinstance(data, dict) else data

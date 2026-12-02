@@ -36,7 +36,8 @@ scores are better (latency, error rate), add `--lower-is-better`.
 - **Several calls per item.** If each item was asked k times per arm, average each item's calls
   into one score per arm and write the object above. Never key each call as its own item: calls
   on one item are not independent, and the CLI would count k times the items there are. The CLI
-  takes one number per item; an array per item is an input error.
+  takes one number per item; an array per item is an input error. Not for pass/fail calls: an
+  averaged pass rate is still pass/fail data, so report counts as below.
 
 Never compare per-item scores as independent arrays. If per-item scores are already two arrays in
 the same item order, add `--paired`.
@@ -50,10 +51,13 @@ no `cd`, pipes, or heredocs, so it matches the pre-approved command. Convert CSV
 into these two shapes first.
 
 Out of scope: items in related groups (use clustered standard errors) and pass/fail scores (use
-exact binomial or Bayesian methods). Say so instead of forcing a t-test onto them. For pass/fail,
-report each arm's count and how many items passed in one arm and failed in the other, and put no
-p-value on them. The CLI refuses input where every score is 0 or 1 (exit 2). Report its message and
-the counts above. Do not rescale, average or perturb scores to get past it.
+exact binomial or Bayesian methods). Say so instead of forcing a t-test onto them. Write pass/fail
+as 0 and 1: the CLI checks for exactly 0 and 1, so pass/fail coded any other way (0 and 100, -1 and
+1) still gets a t-test. Recoding it to 0 and 1 is required, not a way around the check. The CLI
+refuses input where every score is 0 or 1 (exit 2); report its message. Do not rescale, average or
+perturb scores to get past it, and never average pass/fail calls repeated per item into per-item
+rates: they are pass/fail data too. Report each arm's passes and the items that changed (passed in
+one arm and failed in the other), with no p-value.
 
 ## Step 3: Size it before running it
 
@@ -72,10 +76,11 @@ running five and hoping.
 
 If the paired design asks for more items than the suite has, cut the noise inside each item
 instead. Ask each item k times per arm (start at 3), interleave the arms so drift in the
-provider hits both, score each item by its mean, and size again from a pilot at that k. Repeats
-shrink only the call-to-call part of the spread. If `power` still asks for more items than exist
-at a k the user can afford, say this suite cannot see the target, and offer the choices: more
-items, or a larger target the user sets on product grounds, not to fit the data.
+provider hits both, score each item by its mean, and size again from a pilot at that k. This is
+for continuous scores only: repeated pass/fail calls are never averaged into per-item rates.
+Repeats shrink only the call-to-call part of the spread. If `power` still asks for more items than
+exist at a k the user can afford, say this suite cannot see the target, and offer the choices:
+more items, or a larger target the user sets on product grounds, not to fit the data.
 
 A pilot's spread is an estimate too, and n moves with its square: call an n from a pilot of under
 about 10 items a rough size, not a plan, and pilot more when that n decides whether the comparison

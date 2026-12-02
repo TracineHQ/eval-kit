@@ -22,7 +22,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   a call as its own item), the paired design asking for more items than the suite has (repeat
   each item, interleave the arms, size again at that k), drift and warm-up, how rough an n from
   a small pilot is, feeding a finished paired run back into `power`, latency and other skewed
-  metrics, outliers, several metrics on one run, and what to report for pass/fail counts.
+  metrics, outliers, several metrics on one run, and what to report for pass/fail counts:
+  each arm's passes and the items that changed, with no p-value. Pass/fail is written as 0 and 1,
+  and repeated pass/fail calls are never averaged into per-item rates, which would slip past the
+  CLI's pass/fail refusal into a t-test.
   Reporting is now a block to fill in from the CLI output.
 - Eval cases `paired-needs-more-items`, `repeats-averaged-per-item`, `top-up-runs`,
   `both-arms-constant`, and the near-miss negative `ignores-single-run-summary`.
@@ -57,8 +60,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   allowed numpy and scipy.
 - A score file that repeats an item id kept only its last score, silently. Both CLIs now exit 2
   and name the id: `<file> repeats item id "r1"; give each item one score (average repeated
-  calls first)`. Only the top-level object holds ids; a repeat nested deeper keeps the shape
-  error.
+  calls first; not for pass/fail calls)`. Only the top-level object holds ids; a repeat nested
+  deeper keeps the shape error.
 - The Python CLI crashed with a traceback (exit 1, which `--gate` reads as regressed) when a
   printed value reached 1e19. It now prints what the JS CLI prints, including exponent form
   from 1e21.

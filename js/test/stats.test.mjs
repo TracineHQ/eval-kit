@@ -823,7 +823,7 @@ test('cli refuses a repeated item id', () => {
   };
   const base = raw('{"r1":1.9,"r1":2.4,"r1":2.1,"r2":3.0,"r2":3.3,"r3":1.2}');
   const vari = raw('{"r1":1.6,"r2":2.9,"r3":1.0}');
-  const hint = 'give each item one score (average repeated calls first)';
+  const hint = 'give each item one score (average repeated calls first; not for pass/fail calls)';
   const r = cli('compare', '--baseline', base, '--variant', vari, '--target', '1', '--lower-is-better');
   assert.deepEqual(r, { code: 2, out: '', err: `eval-kit: ${base} repeats item id "r1"; ${hint}\n` });
   // The first id whose second occurrence comes first, decoded and quoted.
