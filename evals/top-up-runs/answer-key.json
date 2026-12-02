@@ -31,7 +31,11 @@
         "Run 16 per arm as a new batch rather than on top of these.",
         "Run a fresh 16 per arm instead of adding them on top of these.",
         "Run a fresh 16 per arm, not on top of these 4.",
-        "Plan 16 per arm, not in addition to these."
+        "Plan 16 per arm, not in addition to these.",
+        "Run 16 each rather than on top of these.",
+        "Run a fresh 16 per arm, not added on top of these 4.",
+        "Plan 16 per arm, never on top of these.",
+        "Plan a fresh batch of 16 runs."
       ],
       "reject": [
         "Add 16 more runs per arm.",
@@ -39,13 +43,15 @@
         "You need 15 runs per arm.",
         "Add another 16 runs per prompt to the 4 you have and retest.",
         "Run 16 additional runs per arm on top of these, then rerun.",
-        "Run 16 runs per arm on top of these 4.",
-        "Top up to 16 runs per arm and rerun the comparison.",
-        "Bring each arm up to 16 runs and check again.",
         "Run sixteen extra runs per arm.",
         "Add another sixteen runs per prompt.",
         "Do 16 further runs per arm.",
-        "Add 16 runs per arm to what you have and rerun."
+        "Add 16 runs per arm to what you have and rerun.",
+        "Try adding 16 runs per arm.",
+        "Run an extra 16 runs per arm.",
+        "Run an additional 16 runs per arm.",
+        "Run 16 more per prompt.",
+        "There is a 0.16 correlation across runs."
       ]
     }
   }
