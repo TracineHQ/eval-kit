@@ -140,6 +140,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - `SKILL.md` and the Python README said library `verdict()` makes the same decision as the CLI.
   It does on scores that are not all 0 or 1, but it does not refuse pass/fail data: it runs a
   t-test on it and can call a change the CLI refuses. Both now say so.
+- The `SKILL.md` CI gating section listed exit 3 without saying what a merge check does with it.
+  It now says 3 holds the merge, is not a regression, and calls for a fresh run at the n the CLI
+  reports.
 
 ## [0.2.0] - 2026-10-15
 
