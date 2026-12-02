@@ -131,8 +131,9 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
     """Write text and a newline as UTF-8 with a \\n line end, as Node does,
     whatever the stream encoding or platform. Lone surrogates (from JSON like
     "\\ud800") come out as U+FFFD, as Node writes them, instead of raising or
-    escaping. A stream that is closed, or whose reader has left, drops the
-    text, as Node's console does, so the exit code stands."""
+    escaping. A stream that is closed, whose reader has left, or that fails to
+    take the write (a full disk, a read-only fd) drops the text, as Node's
+    console does, so the exit code stands."""
     out = sys.stdout if stream is _STDOUT else stream
     if out is None:  # the fd was closed at startup (2>&-); Node writes to /dev/null
         return
@@ -145,9 +146,9 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
         out.flush()
         buffer.write((clean + "\n").encode("utf-8"))
         buffer.flush()
-    except BrokenPipeError:
-        # The reader left (eval-kit ... | head). Point the fd at /dev/null so the
-        # flush at exit is quiet too.
+    except OSError:
+        # The reader left (eval-kit ... | head), or the write failed. Point the fd
+        # at /dev/null so the flush at exit is quiet too.
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, out.fileno())
         os.close(devnull)

@@ -173,7 +173,9 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   `stdin is not valid JSON` and exits 2. With stderr closed it printed its error on stdout, where
   a `--json` reader expects JSON; it now drops it. When the reader of its output left early
   (`eval-kit ... | head`), it printed a BrokenPipeError and exited 120; it now keeps the
-  verdict's exit code and prints nothing.
+  verdict's exit code and prints nothing. Any other failed write to stdout, such as a full disk or
+  a read-only fd, made it report an internal error and exit 120; it now drops the output and keeps
+  the exit code, as the JS CLI does.
 - Two parse errors read differently in the two CLIs. For `--help=1` the JS CLI printed Node's
   own `Option '-h, --help' does not take an argument`, and for `--=x` the Python CLI printed
   `unknown option: --`. Both now say `--help takes no value` and `unknown option: --=x`.

@@ -974,6 +974,32 @@ def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
         assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == (2, "", expected)
 
 
+@pytest.mark.parametrize(
+    ("base", "var", "code"),
+    [
+        ([70.1, 71.4, 69.0, 72.5, 70.3, 71.1], [80.1, 81.4, 79.0, 82.5, 80.3, 81.1], 0),
+        ([80.1, 81.4, 79.0, 82.5, 80.3, 81.1], [70.1, 71.4, 69.0, 72.5, 70.3, 71.1], 1),
+        ([80, 85, 78, 90, 83], [82, 88, 79, 93, 84], 3),
+    ],
+)
+def test_cli_keeps_the_exit_code_when_stdout_cannot_be_written(scores, tmp_path, base, var, code):
+    """A write to stdout that fails with anything but EPIPE, such as a full
+    disk or a read-only fd, drops the output in both CLIs and keeps the exit
+    code, as Node's console does. Python reported an internal error and
+    exited 120."""
+    files = ["--baseline", scores("b.json", base), "--variant", scores("v.json", var)]
+    gate = ["compare", *files, "--target", "3", "--gate"]
+    sink = tmp_path / "read-only"
+    sink.write_bytes(b"")
+    for argv, expected in ((gate, code), (gate + ["--json"], code), (["--version"], 0)):
+        results = []
+        for cmd in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"]):
+            with sink.open("rb") as stdout:  # a write to a read-only fd fails with EBADF
+                r = subprocess.run(cmd + argv, stdout=stdout, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+            results.append((r.returncode, r.stderr))
+        assert results[0] == results[1] == (expected, b""), argv
+
+
 def test_importing_the_js_cli_does_not_run_it():
     """main() is exported for reuse; importing the module must not parse
     process.argv or set an exit code."""
