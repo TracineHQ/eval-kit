@@ -47,6 +47,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   Node does.
 - The README said p-value parity has a 1e-15 absolute floor; no test used one. It now states
   the tolerances the suites hold.
+- The wheel, sdist and npm package now carry LICENSE and NOTICE, as Apache-2.0 asks of
+  redistributions. The Python package ships py.typed, and both package READMEs use absolute
+  links.
 - `power` sized a lone pilot keyed by item id as independent runs. It now refuses it and asks
   for `--variant` or `--sd-diff`.
 - `power` ignored pilot files when `--std` or `--sd-diff` was also given, and `--std` beat
