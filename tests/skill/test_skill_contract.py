@@ -369,6 +369,25 @@ def test_regex_graders_on_paraphrases(case):
             assert not grader_matches(meta, text), f"{name} accepts a wrong answer: {text!r}"
 
 
+def test_below_target_grader_accepts_the_skill_report_template():
+    """SKILL.md's report block opens with the verdict at the target. Filled in
+    for this case it must pass the grader, so the template and the grader
+    cannot drift apart."""
+    _, body = split_frontmatter(SKILL)
+    template = re.search(r"^ {4}(<VERDICT> at a .*)$", body, re.M).group(1)
+    key = answer_key("repeats-averaged-per-item")
+    filled = {
+        "<VERDICT>": key["expect"]["verdict"].replace("_", " ").upper(),
+        "<target>": str(key["target"]),
+        "<unit>": "s",
+        "<higher or lower>": "lower",
+    }
+    for slot, value in filled.items():
+        template = template.replace(slot, value)
+    assert "<" not in template, template
+    assert grader_matches(regex_graders("repeats-averaged-per-item")["below-target"], template), template
+
+
 @pytest.mark.parametrize("case", [c for c in CASES if c not in NEGATIVE])
 def test_regex_graders_do_not_match_the_prompt(case):
     """A reply that only restates the prompt must not pass."""

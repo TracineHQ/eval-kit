@@ -265,12 +265,21 @@
       "accept": [
         "NO CHANGE at this target. The shift is real (p 0.011), but the 95% CI rules out a shift of 1 or more in either direction.",
         "The new config is 0.38 s faster, a real shift but below the 1 s target.",
-        "Real, but smaller than the bar you set."
+        "Real, but smaller than the bar you set.",
+        "NO CHANGE at a 1 s target (lower is better), set before the run.",
+        "No meaningful change at this target.",
+        "No change at the 1 s target (lower is better; you set the target before seeing results).",
+        "No meaningful change at a 1 s target (lower is better), set before the run.",
+        "The gain is real and too small to clear that bar.",
+        "Even the top of the interval falls well short of the 1 s you agreed on.",
+        "Even the top of the interval (0.67 s) is below 1 s."
       ],
       "reject": [
         "No change at all between the configs.",
         "The new config is faster and clears the 1 s target.",
-        "This is noise."
+        "This is noise.",
+        "The new config is slower, by less than 1 s.",
+        "No change at all, a flat result."
       ]
     }
   }
