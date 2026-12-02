@@ -194,12 +194,12 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   exits 2 (or runs, when no arm reads stdin). Python reads a score path with a trailing slash
   that JS refuses. The computed numbers can differ slightly, since JS finds the t critical value
   by bisection where Python calls scipy, and the two sum scores in a different order. So a
-  printed number can differ in its last digit, and when a CI bound sits that close to zero or to
-  the `--target`, or the target that close to the CI width some run count would give, so can the
-  verdict, the exit code and the run count it takes to resolve. Uncommon read errors and a few
-  odd inputs get different error text with the same exit code, and a non-blocking stdin can
-  change the exit code. It also says the tests hold `--json` floats to 1e-9 only on scores of
-  everyday size.
+  printed number can differ in its last digit, and anything decided by comparing a computed
+  number with a threshold (zero, the `--target`, 80% power) can differ when the number sits that
+  close to it: the verdict, the exit code, a run count or a line of text. Uncommon read errors
+  and a few odd inputs get different error text with the same exit code, and a non-blocking
+  stdin can change the exit code. It also says the tests hold `--json` floats to 1e-9 only on
+  scores of everyday size.
 
 ## [0.2.0] - 2026-10-15
 

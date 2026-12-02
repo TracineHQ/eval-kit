@@ -117,10 +117,11 @@ and token except the last digits of computed floats, which the cross-validation 
   order. So a printed number can differ in its last digit (or print `0.00` against `+0.00`),
   more often as scores grow. A float in `--json` can differ in its last digits, and in more of
   them when it lands near zero from large scores, as a CI bound can.
-- When a CI bound sits within that difference of zero or of the `--target`, or the target sits
-  that close to the CI width some run count would give, the two CLIs can give a different
-  verdict and exit code, or a different N in "Resolving it takes N" (`needed` in `--json`).
-  This holds for the text output and `--json` alike.
+- Anything decided by comparing a computed number with a threshold can differ when the number
+  sits within that difference of it, such as a CI bound against zero or the `--target`, the
+  shift against the `--target`, or power against 80%. Then the two CLIs can give a different
+  verdict, exit code, run count (`needed` in `--json`) or line of text, in the text output and
+  `--json` alike.
 - The error text, not the exit code, differs for a flag with a negative value after `--`, a
   path that is not valid UTF-8, and a score file that fails to read for any reason but a missing
   file, EACCES, a directory, ENOTDIR, ELOOP or a name too long. For the others (a socket,
