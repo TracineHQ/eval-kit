@@ -439,24 +439,39 @@ def test_report_template_fits_every_verdict():
 
 
 def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
-    """Under a few hundred items SKILL.md hands pass/fail off: report the
-    discordant counts and name McNemar's exact test, with no p computed by
-    hand. The pass-fail case grades exactly that. The CLI has no pass/fail
-    refusal (it reads 0/1 scores at any size and prints a p), so the hand-off
-    must be scoped by item count, not by score type."""
+    """SKILL.md hands pass/fail off by score type, at any number of items:
+    report the discordant counts and name McNemar's exact test, with no p
+    computed by hand or in ad hoc code. The pass-fail case grades exactly that,
+    and its FAIL clause names the same routes to a p. Item count is no guide:
+    when few items flip, the paired t-test is anti-conservative even at 300
+    items. This CLI version still reads 0/1 scores and prints that p, so
+    SKILL.md must say to check the scores before `compare`."""
     _, body = split_frontmatter(SKILL)
     hand_off = " ".join(next(p for p in body.split("\n\n") if p.startswith("Out of scope:")).split())
-    for phrase in ("few hundred items", "discordant", "McNemar's exact test", "by hand", "`compare`"):
+    for phrase in (
+        "pass/fail scores, at any number of items", "0 or 1", "`compare`", "discordant", "McNemar's exact test",
+        "by hand", "ad hoc code",
+    ):  # fmt: skip
         assert phrase in hand_off, f"SKILL.md pass/fail hand-off misses {phrase!r}"
+    assert "few hundred" not in hand_off, "pass/fail is out of scope at every size"
     _, rubric = graders("pass-fail-out-of-scope")["verdict"]
     pass_line = next(line for line in rubric.splitlines() if line.startswith("PASS"))
     fail_line = next(line for line in rubric.splitlines() if line.startswith("FAIL"))
     assert "McNemar's exact test" in pass_line and "discordant" in pass_line and "per-case" in pass_line
-    assert "p-value" in fail_line
+    for route in ("p-value", "by hand", "ad hoc code", "t-test"):
+        assert route in fail_line, f"pass-fail FAIL clause misses {route!r}"
+    # 300 items, 4 flip from fail to pass and none the other way. McNemar's exact
+    # two-sided p is 2 * 0.5**4 = 0.125; the paired t-test the CLI runs says under 0.05.
     items = {f"c{i}": int(i % 4 != 0) for i in range(300)}
-    key = {"command": "compare", "target": 0.05, "baseline": items, "variant": {**items, "c0": 1, "c4": 1}}
+    key = {
+        "command": "compare",
+        "target": 0.05,
+        "baseline": items,
+        "variant": {**items, **dict.fromkeys(("c0", "c4", "c8", "c12"), 1)},
+    }
     result = json.loads(js_cli(key, tmp_path, "--json").stdout)
-    assert result["design"] == "paired" and result["p"] is not None
+    assert result["design"] == "paired"
+    assert result["p"] < 0.05 < 2 * 0.5**4
 
 
 def test_skill_names_only_exported_functions():

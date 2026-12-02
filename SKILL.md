@@ -49,13 +49,13 @@ Write each arm to its own JSON file with the Write tool, then run the command ex
 no `cd`, pipes, or heredocs, so it matches the pre-approved command. Convert CSV, JSONL, or tables
 into these two shapes first.
 
-Out of scope: items in related groups (use clustered standard errors) and pass/fail scores on
-fewer than a few hundred items. Say so instead of forcing a t-test onto them. For pass/fail on
-the same items under that size, report each arm's pass count and the discordant counts (passed in
+Out of scope: items in related groups (use clustered standard errors) and pass/fail scores, at
+any number of items. Say so instead of forcing a t-test onto them. Check the scores before running
+`compare`: if every one is 0 or 1, the data is pass/fail, which this CLI version still accepts.
+For pass/fail on the same items, report each arm's pass count and the discordant counts (passed in
 one arm, failed in the other), and name McNemar's exact test as the method; do not compute its p
-by hand. With only each arm's total, ask for the per-item results: the discordant counts need
-them. From a few hundred items up, pass/fail scores of 0 and 1 go to `compare` like any other
-per-item score.
+by hand or in ad hoc code. With only each arm's total, ask for the per-item results: the
+discordant counts need them.
 
 ## Step 3: Size it before running it
 
