@@ -485,6 +485,17 @@ def test_required_n_paired_parity(sd_diff, delta, expected):
         assert py == expected
 
 
+@pytest.mark.parametrize("delta", [11.75, 12, 12.08])
+def test_required_n_paired_takes_the_exact_noncentral_t_at_df_1(delta):
+    """Both bindings switch to a normal shortcut past |nc| 37. At two items
+    (df 1, nc up to 17.08) scipy's power just clears 0.80, so 2 is the answer;
+    the shortcut is far off at df 1 and, switched on below nc 17.08, gives 3."""
+    nc = delta * math.sqrt(2)
+    tc = sp.t.ppf(0.975, 1)
+    assert sp.nct.sf(tc, 1, nc) + sp.nct.sf(tc, 1, -nc) >= 0.80
+    assert run_js("requiredNPaired", 1, delta) == required_n_paired(1, delta) == 2
+
+
 # ---------------------------------------------------------------------------
 # p-value: JS incomplete beta vs Python vs scipy ground truth
 # ---------------------------------------------------------------------------

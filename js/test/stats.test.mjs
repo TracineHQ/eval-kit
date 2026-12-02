@@ -314,6 +314,13 @@ test('requiredNPaired() returns Infinity for zero delta', () => {
   assert.equal(requiredNPaired(8, 0), Infinity);
 });
 
+test('requiredNPaired() takes the exact noncentral t at df 1', () => {
+  // At two items nc reaches 17.08 and scipy's power just clears 0.80 (0.808 to
+  // 0.820), so 2 is the answer. The normal shortcut past |nc| 37 is far off at
+  // df 1: switched on below nc 17.08, it gives 3 here.
+  for (const d of [11.75, 12, 12.08]) assert.equal(requiredNPaired(1, d), 2, String(d));
+});
+
 test('requiredN(), requiredNPaired() and verdict().needed are exact at millions of runs', () => {
   // Regression: from about 1.6e6 runs JS power drifted by up to 4e-9 near df 1e8,
   // so these came out one off from Python and from the exact answer.

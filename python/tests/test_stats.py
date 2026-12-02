@@ -336,6 +336,14 @@ def test_required_n_paired_returns_inf_for_zero_delta():
     assert required_n_paired(8, 0) == math.inf
 
 
+def test_required_n_paired_takes_the_exact_noncentral_t_at_df_1():
+    # At two items nc reaches 17.08 and scipy's power just clears 0.80 (0.808 to
+    # 0.820), so 2 is the answer. The normal shortcut past |nc| 37 is far off at
+    # df 1: switched on below nc 17.08, it gives 3 here.
+    for d in [11.75, 12, 12.08]:
+        assert required_n_paired(1, d) == 2, d
+
+
 def test_required_n_required_n_paired_and_needed_are_exact_at_millions_of_runs():
     # The JS binding was one off on each of these; Python matched the exact answer.
     assert required_n(1, 0.0031293263670743973) == 1603006
