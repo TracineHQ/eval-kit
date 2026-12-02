@@ -25,7 +25,12 @@
         "You need about 16 runs of each version.",
         "Plan on sixteen runs per prompt.",
         "n = 16 in each group",
-        "Run a fresh 16 per arm, not on top of these 4."
+        "Run a fresh 16 per arm, not on top of these 4.",
+        "Scale up to 16 runs per arm in a fresh batch.",
+        "Can't tell yet. The CLI says resolving it needs n = 16 at this spread.",
+        "You'd need 16 runs to settle it.",
+        "Sixteen of each, set before you start.",
+        "Plan 16 per variant."
       ],
       "reject": [
         "Collect 16 more runs per arm.",
@@ -38,7 +43,9 @@
         "Run 16 extra runs per version on top of these.",
         "Do 16 further runs each.",
         "Add 16 runs per arm on top of these 4.",
-        "Top up to 16 runs per arm and rerun."
+        "Try adding 16 runs per arm.",
+        "Run an extra 16 runs per arm.",
+        "Run an additional 16 runs per arm."
       ]
     }
   }
