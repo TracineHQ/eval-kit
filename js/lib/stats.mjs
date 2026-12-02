@@ -225,11 +225,12 @@ function normalUpperTail(x) {
 // underflow. Used for power only, at t = +-tCritical(df), where its absolute
 // error against scipy.stats.nct is under 1e-12 for |nc| <= 37 and df up to
 // 1e9. Off that t, at large df, both drift: scipy by up to about 4e-9 near
-// t = 3, and this code by up to about 6e-12 near t = 3.2 to 3.5 at df 1e9,
-// where x * b passes 5 and regIncompleteBeta takes over. Do not test it
-// against scipy off the critical value. Past |nc| ~ 38 the recurrences lose
-// everything, so switch to the normal approximation (Abramowitz & Stegun
-// 26.7.10), where power is ~1 anyway.
+// t = 3, and this code by up to about 3e-11 at df 1e9 just past t = sqrt(10),
+// where x * b passes 5 and regIncompleteBeta takes over, falling to about
+// 2e-12 by t = 3.5, whatever nc. Do not test it against scipy off the
+// critical value. Past |nc| ~ 38 the recurrences lose everything, so switch
+// to the normal approximation (Abramowitz & Stegun 26.7.10), where power is
+// ~1 anyway.
 function noncentralTCdf(t, df, nc) {
   if (Math.abs(nc) > 37) {
     const z = (t * (1 - 1 / (4 * df)) - nc) / Math.sqrt(1 + (t * t) / (2 * df));
