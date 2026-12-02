@@ -47,8 +47,8 @@ print(required_n(descriptive_stats(baseline).std, 5))
 ```
 
 `verdict(baseline, variant, target)` gives the decision (improved, regressed,
-no_change, or cant_tell) as a dataclass. The same decision is on the command
-line, with the same text output as the JS CLI:
+no_change, or cant_tell) as a dataclass. For scores that are not all 0 or 1, the
+same decision is on the command line, with the same text output as the JS CLI:
 
 ```bash
 eval-kit compare --baseline base.json --variant new.json --target 3

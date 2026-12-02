@@ -137,6 +137,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
   `power` said the target was too small for the spread, where the answer is 2. Python crashed
   with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.
+- `SKILL.md` and the Python README said library `verdict()` makes the same decision as the CLI.
+  It does on scores that are not all 0 or 1, but it does not refuse pass/fail data: it runs a
+  t-test on it and can call a change the CLI refuses. Both now say so.
 
 ## [0.2.0] - 2026-10-15
 
