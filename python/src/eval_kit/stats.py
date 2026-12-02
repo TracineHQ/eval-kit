@@ -126,12 +126,14 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
     Uses Bessel-corrected sample variance (ddof=1). At n = 1, std, se and
     ci_margin are 0 by construction (no spread estimate), not a claim of
     precision; the t-tests refuse n < 2 for this reason. Returns None for
-    empty input.
+    empty input, or when a value is NaN or infinite.
     """
     n = len(values)
     if n == 0:
         return None
     arr = np.asarray(values, dtype=float)
+    if not np.isfinite(arr).all():
+        return None
     mean = float(arr.mean())
     # Identical values have zero spread, up to floating-point dust (0.1 + 0.2
     # vs 0.3); don't let rounding say otherwise.
@@ -158,8 +160,9 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
 
 
 def p_value(abs_t: float, df: float) -> float:
-    """Two-tailed p-value from a t-statistic. Exact via scipy."""
-    return float(2.0 * sp.t.sf(abs_t, df))
+    """Two-tailed p-value from a t-statistic. Exact via scipy. The sign of t
+    is ignored, as in the JS binding."""
+    return float(2.0 * sp.t.sf(abs(abs_t), df))
 
 
 def approx_p_value(abs_t: float, df: float) -> float:
@@ -177,7 +180,8 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     Glass's delta sentinel when baseline std is 0: 99 (not inf) so the
     result is JSON-serializable. 0 when both groups are identical.
     verdict() reports None instead of either sentinel, and instead of p
-    when neither group has spread.
+    when neither group has spread. Returns None when either group holds
+    fewer than 2 scores, or a score is NaN or infinite.
     """
     sa = descriptive_stats(a)
     sb = descriptive_stats(b)
@@ -240,13 +244,14 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
     difference is identical and nonzero (0 when the arms are identical),
     with p 0 (or 1). verdict() reports dz, p and the CI as None there
     instead. diff is mean(a - b), so positive means the variant scored
-    lower. Returns None when the sequences differ in length or hold fewer
-    than 2 items.
+    lower. Returns None when the sequences differ in length, hold fewer
+    than 2 items, or a score is NaN or infinite.
     """
     if len(a) != len(b) or len(a) < 2:
         return None
     d = descriptive_stats([x - y for x, y in zip(a, b, strict=True)])
-    assert d is not None
+    if d is None:
+        return None
     df = d.n - 1
 
     # Every item moved by the same amount, up to floating-point rounding in
@@ -447,9 +452,14 @@ def verdict(
     paired_t_test keep their 99 / 0 sentinels.
 
     Returns None for invalid input: fewer than 2 values per arm, mismatched
-    lengths when paired, or a target that is not a positive number.
+    lengths when paired, a score that is NaN or infinite, a target that is
+    not a positive number, or a lower_is_better that is not True or False.
     """
     if not (isfinite(target) and target > 0):
+        return None
+    # Any other value would compare unequal in the direction rule below (None,
+    # a string) and call every significant result improved, regressions included.
+    if not isinstance(lower_is_better, bool):
         return None
     r: WelchResult | PairedResult | None = (
         paired_t_test(baseline, variant) if paired else welch_t_test(baseline, variant)

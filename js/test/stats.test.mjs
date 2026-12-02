@@ -56,6 +56,12 @@ test('stats() iterative min/max handles large arrays without stack overflow', ()
   assert.equal(s.max, 999_999);
 });
 
+test('stats() returns null when a value is NaN or infinite', () => {
+  assert.equal(stats([1, 2, NaN, 4]), null);
+  assert.equal(stats([1, Infinity]), null);
+  assert.equal(stats([-Infinity, 1]), null);
+});
+
 // ---------------------------------------------------------------------------
 // welchTTest()
 // ---------------------------------------------------------------------------
@@ -64,6 +70,12 @@ test('welchTTest() returns null when either group has fewer than 2 samples', () 
   assert.equal(welchTTest([1], [1, 2, 3]), null);
   assert.equal(welchTTest([1, 2, 3], [1]), null);
   assert.equal(welchTTest([], [1, 2, 3]), null);
+});
+
+test('welchTTest() returns null when a score is NaN or infinite', () => {
+  // Regression: NaN gave NaN fields with glassD 99; Infinity gave t Infinity, p 0.
+  assert.equal(welchTTest([1, NaN, 3], [0.5, 0.7]), null);
+  assert.equal(welchTTest([1, 2, 3], [1, Infinity]), null);
 });
 
 test('welchTTest() detects a meaningful difference between groups', () => {
@@ -203,6 +215,12 @@ test('pairedTTest() returns null for mismatched lengths or fewer than 2 items', 
   assert.equal(pairedTTest([1], [2]), null);
 });
 
+test('pairedTTest() returns null when a score is NaN or infinite', () => {
+  assert.equal(pairedTTest([1, 2, 3], [1, NaN, 3]), null);
+  assert.equal(pairedTTest([1, 2, 3], [1, 2, -Infinity]), null);
+  assert.equal(pairedTTest([Infinity, 2], [Infinity, 3]), null);
+});
+
 test('pairedTTest() matches scipy ttest_rel', () => {
   // scipy.stats.ttest_rel([80,72,91,65,77], [78,70,90,62,76])
   const r = pairedTTest([80, 72, 91, 65, 77], [78, 70, 90, 62, 76]);
@@ -275,6 +293,11 @@ test('pValue() uses the t-distribution, not the normal, at df=30', () => {
 test('pValue() handles t=0 and t=Infinity', () => {
   assert.equal(pValue(0, 10), 1);
   assert.equal(pValue(Infinity, 10), 0);
+});
+
+test('pValue() ignores the sign of t', () => {
+  assert.equal(pValue(-2.5, 20), pValue(2.5, 20));
+  assert.equal(pValue(-Infinity, 10), 0);
 });
 
 test('pValue() and tCritical() at infinite df', () => {
@@ -436,6 +459,20 @@ test('verdict() returns null for invalid input', () => {
   assert.equal(verdict([1, 2, 3], [4, 5, 6], { target: NaN }), null);
   // JS-only: Python's target is a required positional argument, so it cannot be omitted.
   assert.equal(verdict([1, 2, 3], [4, 5, 6]), null);
+  assert.equal(verdict([1, 2, NaN], [4, 5, 6], { target: 1 }), null);
+  assert.equal(verdict([1, 2, 3], [4, 5, Infinity], { target: 1, paired: true }), null);
+});
+
+test('verdict() returns null when lowerIsBetter is not true or false', () => {
+  // Regression: any other value made every significant result improved, a
+  // regression included. This one drops 3.25 points: regressed, or improved
+  // with lowerIsBetter true.
+  const drop = [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2];
+  for (const lowerIsBetter of [0, 1, null, 'false']) {
+    assert.equal(verdict(BASE, drop, { target: 1, lowerIsBetter }), null, String(lowerIsBetter));
+  }
+  assert.equal(verdict(BASE, drop, { target: 1, lowerIsBetter: false }).verdict, 'regressed');
+  assert.equal(verdict(BASE, drop, { target: 1, lowerIsBetter: true }).verdict, 'improved');
 });
 
 test('verdict() calls a paired improvement significant', () => {

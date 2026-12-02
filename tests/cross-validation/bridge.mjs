@@ -11,7 +11,8 @@
  *
  * The Python side decodes these back to math.inf, etc. This lets us
  * cross-validate sentinel behavior (Glass's delta = 99 vs Infinity,
- * etc.) without losing fidelity.
+ * etc.) without losing fidelity. Arguments use the same encoding, so
+ * non-finite inputs can be sent too.
  */
 
 import {
@@ -38,6 +39,12 @@ const FNS = {
   verdict,
 };
 
+const SENTINELS = { __inf__: Infinity, __neginf__: -Infinity, __nan__: NaN };
+
+function reviver(_key, value) {
+  return typeof value === 'string' && value in SENTINELS ? SENTINELS[value] : value;
+}
+
 function replacer(_key, value) {
   if (typeof value === 'number') {
     if (value === Infinity) return '__inf__';
@@ -53,7 +60,7 @@ process.stdin.on('data', (chunk) => {
   input += chunk;
 });
 process.stdin.on('end', () => {
-  const { fn, args } = JSON.parse(input);
+  const { fn, args } = JSON.parse(input, reviver);
   if (!(fn in FNS)) {
     process.stderr.write(`Unknown fn: ${fn}\n`);
     process.exit(1);

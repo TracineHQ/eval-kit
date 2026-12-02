@@ -70,9 +70,20 @@ def _decode(obj: Any) -> Any:
     return obj
 
 
+def _encode(obj: Any) -> Any:
+    """The bridge's sentinel encoding, for non-finite arguments."""
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return "__nan__" if math.isnan(obj) else ("__inf__" if obj > 0 else "__neginf__")
+    if isinstance(obj, dict):
+        return {k: _encode(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_encode(v) for v in obj]
+    return obj
+
+
 def run_js(fn: str, *args: Any) -> Any:
     """Invoke the JS bridge and return the decoded result."""
-    payload = json.dumps({"fn": fn, "args": list(args)})
+    payload = json.dumps({"fn": fn, "args": _encode(list(args))})
     proc = subprocess.run(
         ["node", str(BRIDGE)],
         input=payload,
@@ -122,6 +133,24 @@ def test_descriptive_stats_empty_returns_null():
     """Empty input must produce null/None in both bindings."""
     assert run_js("stats", []) is None
     assert descriptive_stats([]) is None
+
+
+NON_FINITE = [math.nan, math.inf, -math.inf]
+
+
+@pytest.mark.parametrize("bad", NON_FINITE, ids=["nan", "inf", "-inf"])
+def test_non_finite_scores_are_null_in_both(bad):
+    """A NaN or infinite score has no mean or spread to test. Both bindings
+    return null/None from every function that takes scores, instead of NaN
+    fields (JS) or a ZeroDivisionError (Python)."""
+    assert run_js("stats", [1, 2, bad, 4]) is None
+    assert descriptive_stats([1, 2, bad, 4]) is None
+    assert run_js("welchTTest", [1, bad, 3], [0.5, 0.7]) is None
+    assert welch_t_test([1, bad, 3], [0.5, 0.7]) is None
+    assert run_js("welchTTest", [1, 2, 3], [1, bad]) is None
+    assert welch_t_test([1, 2, 3], [1, bad]) is None
+    assert run_js("pairedTTest", [1, 2, 3], [1, bad, 3]) is None
+    assert paired_t_test([1, 2, 3], [1, bad, 3]) is None
 
 
 # ---------------------------------------------------------------------------
@@ -387,6 +416,16 @@ def test_p_value_parity_across_t_grid(df):
         scipy_exact = 2.0 * sp.t.sf(abs_t, df)
         assert p_value(abs_t, df) == pytest.approx(scipy_exact, rel=EXACT, abs=0)
         assert run_js("pValue", abs_t, df) == pytest.approx(scipy_exact, rel=EXACT, abs=0), f"t={abs_t} df={df}"
+
+
+@pytest.mark.parametrize("df", [1, 2.7, 30, 1e4])
+def test_p_value_ignores_the_sign_of_t_in_both(df):
+    """The two-tailed p-value of -t is that of t. Python used to return a
+    value above 1 for a negative t."""
+    for abs_t in P_VALUE_TS:
+        expected = p_value(abs_t, df)
+        assert p_value(-abs_t, df) == expected
+        assert run_js("pValue", -abs_t, df) == pytest.approx(expected, rel=EXACT, abs=0)
 
 
 @pytest.mark.parametrize("df", [3e7, 1e8])

@@ -305,14 +305,14 @@ function smallestN(guess, test) {
  * Uses Bessel's correction (n-1) for sample variance.
  * At n = 1, std, se and ciMargin are 0 by construction (no spread estimate),
  * not a claim of precision; the t-tests refuse n < 2 for this reason.
- * Returns null for empty input.
+ * Returns null for empty input, or when a value is NaN or infinite.
  *
  * @param {number[]} values - Array of numeric observations
  * @returns {{ n, mean, std, cv, min, max, range, se, ciLo, ciHi, ciMargin } | null}
  */
 export function stats(values) {
   const n = values.length;
-  if (n === 0) return null;
+  if (n === 0 || !values.every(Number.isFinite)) return null;
   const mean = values.reduce((s, v) => s + v, 0) / n;
   let min = values[0], max = values[0];
   for (let i = 1; i < n; i++) {
@@ -352,7 +352,8 @@ export function stats(values) {
  *
  * @param {number[]} a - Baseline scores (the reference group)
  * @param {number[]} b - Variant scores (the thing you're testing)
- * @returns {{ t, df, p, diff, se, glassD, baselineStd } | null}
+ * @returns {{ t, df, p, diff, se, glassD, baselineStd } | null} null when
+ *   either arm holds fewer than 2 scores, or a score is NaN or infinite
  */
 export function welchTTest(a, b) {
   const sA = stats(a);
@@ -420,11 +421,13 @@ export function welchTTest(a, b) {
  * @param {number[]} a - Baseline scores, one per item
  * @param {number[]} b - Variant scores for the same items, same order
  * @returns {{ t, df, p, diff, se, dz, sdDiff, n } | null} null when the
- *   arrays differ in length or hold fewer than 2 items
+ *   arrays differ in length, hold fewer than 2 items, or a score is NaN or
+ *   infinite
  */
 export function pairedTTest(a, b) {
   if (a.length !== b.length || a.length < 2) return null;
   const d = stats(a.map((v, i) => v - b[i]));
+  if (!d) return null;
   const diff = d.mean;
   const df = d.n - 1;
 
@@ -554,7 +557,8 @@ function resolvingN(se1, dfOf, target) {
  * pairedTTest keep their 99 / 0 sentinels.
  *
  * Returns null for invalid input: fewer than 2 values per arm, mismatched
- * lengths when paired, or a target that is not a positive number.
+ * lengths when paired, a score that is NaN or infinite, a target that is not
+ * a positive number, or a lowerIsBetter that is not true or false.
  *
  * @param {number[]} baseline
  * @param {number[]} variant
@@ -564,6 +568,9 @@ function resolvingN(se1, dfOf, target) {
  */
 export function verdict(baseline, variant, { target, paired = false, lowerIsBetter = false } = {}) {
   if (!(target > 0) || !Number.isFinite(target)) return null;
+  // Any other value would read as "not equal" in the direction rule below and
+  // call every significant result improved, regressions included.
+  if (typeof lowerIsBetter !== 'boolean') return null;
   const r = paired ? pairedTTest(baseline, variant) : welchTTest(baseline, variant);
   if (!r) return null;
 

@@ -80,6 +80,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - A repeated value flag silently used its last value; both CLIs now refuse it. `compare`
   refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring them.
 - `power` with both arms on stdin blamed the JSON; it now says only one can be `-`.
+- `verdict()` returns null (`None` in Python) when `lowerIsBetter` / `lower_is_better` is not
+  true or false. JS read any other value, such as 0, 1, null or `"false"`, so that every
+  significant result came back `improved`, regressions included. Python did the same with None
+  or a string, and read 0 and 1 as false and true; it now refuses them too.
+- `stats` / `descriptive_stats`, both t-tests and `verdict()` return null (`None`) when a score
+  is NaN or infinite. JS returned NaN fields with a Glass's delta of 99, and Python raised
+  ZeroDivisionError or returned NaN. The CLIs already refused such files.
+- Python `p_value` reads the absolute value of t, as JS `pValue` does. A negative t gave a
+  value above 1.
 
 ## [0.2.0] - 2026-10-15
 

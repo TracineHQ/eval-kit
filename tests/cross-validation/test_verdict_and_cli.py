@@ -267,6 +267,14 @@ def test_needed_is_the_n_where_cant_tell_becomes_impossible(pilot_base, pilot_va
         ([1, 2, 3], [1, 2], {"target": 1, "paired": True}),
         ([1, 2, 3], [4, 5, 6], {"target": 0}),
         ([1, 2, 3], [4, 5, 6], {"target": -1}),
+        ([1, 2, math.nan], [4, 5, 6], {"target": 1}),
+        ([1, 2, 3], [4, 5, -math.inf], {"target": 1, "paired": True}),
+        # lowerIsBetter must be true or false: anything else used to call
+        # every significant result improved, a regression included.
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": 0}),
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": 1}),
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": None}),
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": "false"}),
     ],
 )
 def test_verdict_invalid_input_is_null_in_both(base, var, opts):

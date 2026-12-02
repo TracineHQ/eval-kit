@@ -68,6 +68,12 @@ def test_descriptive_stats_iterative_min_max_handles_large_arrays_without_stack_
     assert s.max == 999_999
 
 
+def test_descriptive_stats_returns_none_when_a_value_is_nan_or_infinite():
+    assert descriptive_stats([1, 2, math.nan, 4]) is None
+    assert descriptive_stats([1, math.inf]) is None
+    assert descriptive_stats([-math.inf, 1]) is None
+
+
 # ---------------------------------------------------------------------------
 # welch_t_test()
 # ---------------------------------------------------------------------------
@@ -77,6 +83,12 @@ def test_welch_t_test_returns_none_when_either_group_has_fewer_than_2_samples():
     assert welch_t_test([1], [1, 2, 3]) is None
     assert welch_t_test([1, 2, 3], [1]) is None
     assert welch_t_test([], [1, 2, 3]) is None
+
+
+def test_welch_t_test_returns_none_when_a_score_is_nan_or_infinite():
+    # Regression: NaN raised ZeroDivisionError; inf gave t inf, p 0.
+    assert welch_t_test([1, math.nan, 3], [0.5, 0.7]) is None
+    assert welch_t_test([1, 2, 3], [1, math.inf]) is None
 
 
 def test_welch_t_test_detects_a_meaningful_difference_between_groups():
@@ -216,6 +228,12 @@ def test_paired_t_test_returns_none_for_mismatched_lengths_or_fewer_than_2_items
     assert paired_t_test([1], [2]) is None
 
 
+def test_paired_t_test_returns_none_when_a_score_is_nan_or_infinite():
+    assert paired_t_test([1, 2, 3], [1, math.nan, 3]) is None
+    assert paired_t_test([1, 2, 3], [1, 2, -math.inf]) is None
+    assert paired_t_test([math.inf, 2], [math.inf, 3]) is None
+
+
 def test_paired_t_test_matches_scipy_ttest_rel():
     # scipy.stats.ttest_rel([80,72,91,65,77], [78,70,90,62,76])
     r = paired_t_test([80, 72, 91, 65, 77], [78, 70, 90, 62, 76])
@@ -296,6 +314,12 @@ def test_p_value_uses_the_t_distribution_not_the_normal_at_df_30():
 def test_p_value_handles_t_0_and_t_inf():
     assert p_value(0, 10) == 1
     assert p_value(math.inf, 10) == 0
+
+
+def test_p_value_ignores_the_sign_of_t():
+    # Regression: a negative t returned 2 * sf(t), a value above 1.
+    assert p_value(-2.5, 20) == p_value(2.5, 20)
+    assert p_value(-math.inf, 10) == 0
 
 
 def test_p_value_and_t_critical_at_infinite_df():
@@ -444,6 +468,19 @@ def test_verdict_returns_none_for_invalid_input():
     assert verdict([1, 2, 3], [4, 5, 6], float("nan")) is None
     # No missing-target case: target is a required positional argument here,
     # so omitting it is a TypeError, not None. The JS options bag can omit it.
+    assert verdict([1, 2, math.nan], [4, 5, 6], 1) is None
+    assert verdict([1, 2, 3], [4, 5, math.inf], 1, paired=True) is None
+
+
+def test_verdict_returns_none_when_lower_is_better_is_not_true_or_false():
+    # Regression: None or a string made every significant result improved, a
+    # regression included. This one drops 3.25 points: regressed, or improved
+    # with lower_is_better True.
+    drop = [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2]
+    for lower_is_better in [0, 1, None, "false"]:
+        assert verdict(BASE, drop, 1, lower_is_better=lower_is_better) is None, lower_is_better
+    assert verdict(BASE, drop, 1, lower_is_better=False).verdict == "regressed"
+    assert verdict(BASE, drop, 1, lower_is_better=True).verdict == "improved"
 
 
 def test_verdict_calls_a_paired_improvement_significant():
