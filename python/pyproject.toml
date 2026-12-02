@@ -46,6 +46,10 @@ packages = ["src/eval_kit"]
 [tool.hatch.build.targets.sdist]
 exclude = ["uv.lock"]
 
+[tool.uv]
+# Pin the backend uv builds with; release.yml checks its metadata with the twine pypi-publish uses.
+build-constraint-dependencies = ["hatchling==1.33.0"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
