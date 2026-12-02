@@ -3,6 +3,7 @@ name: Release
 # Tag push: build both packages once, smoke-test the built files, publish
 # PyPI (trusted publishing) and stage npm (trusted publishing), then cut the
 # GitHub Release. A pull request touching packaging runs build and smoke only.
+# Nothing publishes unless the tagged commit is on main and ci.yml passed on it.
 #
 # One-time setup:
 #   environments pypi (required reviewer) and npm, both limited to v* tags;
@@ -32,6 +33,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tested-on-main:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Tagged commit is on main and ci.yml passed on it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status) || {
+            echo "::error::cannot compare $GITHUB_SHA with main"
+            exit 1
+          }
+          if [ "$state" != identical ] && [ "$state" != behind ]; then
+            echo "::error::$GITHUB_REF_NAME is on $GITHUB_SHA, which is not on main ($state): tag a commit on main"
+            exit 1
+          fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count) || {
+            echo "::error::cannot read ci.yml runs for $GITHUB_SHA"
+            exit 1
+          }
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::ci.yml has no successful run for $GITHUB_SHA: tag only a main commit whose CI passed"
+            exit 1
+          fi
+          echo "$GITHUB_SHA is on main and ci.yml passed on it"
+
   build:
     runs-on: ubuntu-latest
     permissions:
@@ -105,7 +135,7 @@ jobs:
         run: bash .github/scripts/same-verdict.sh "$RUNNER_TEMP/js/node_modules/.bin/eval-kit" "$RUNNER_TEMP/py/bin/tracine-eval-kit"
 
   pypi-publish:
-    needs: smoke
+    needs: [tested-on-main, smoke]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment:
@@ -123,7 +153,7 @@ jobs:
           packages-dir: dist/python/
 
   npm-stage:
-    needs: smoke
+    needs: [tested-on-main, smoke]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment: npm
@@ -159,7 +189,7 @@ jobs:
           npm stage publish --access public
 
   gh-release:
-    needs: [pypi-publish, npm-stage]
+    needs: [tested-on-main, pypi-publish, npm-stage]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
