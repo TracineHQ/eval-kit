@@ -592,6 +592,27 @@ def cli(capsys):
     return run
 
 
+def test_cli_unexpected_exception_exits_2_with_one_line(monkeypatch, capsys):
+    # Regression: it escaped main(), so Python printed a traceback and exited 1,
+    # which --gate reads as regressed.
+    import eval_kit.cli
+
+    real_say = eval_kit.cli._say
+
+    def broken(text: str, stream: object = None) -> None:
+        if stream is None:
+            raise RuntimeError("injected")
+        real_say(text, stream)
+
+    monkeypatch.setattr(eval_kit.cli, "_say", broken)
+    assert main(["power", "--std", "8", "--target", "5"]) == 2
+    assert capsys.readouterr() == (
+        "",
+        "eval-kit: internal error, a bug in eval-kit and not in your input. "
+        "Please report it: https://github.com/TracineHQ/eval-kit/issues\n",
+    )
+
+
 @pytest.fixture
 def cli_json(cli):
     def run(*args: str) -> dict:

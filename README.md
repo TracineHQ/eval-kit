@@ -165,7 +165,7 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
 |---|---|
 | 0 | `improved` or `no_change` with spread in both arms (and every run without `--gate`) |
 | 1 | `regressed`, constant arm or not |
-| 2 | Usage or input error |
+| 2 | Usage or input error. Also an internal error: one line saying it is a bug in eval-kit, not in the input |
 | 3 | `cant_tell`: not enough data to call it either way. Also `improved` or `no_change` with a constant arm (`constantArm` set) |
 
 A separate code for "can't tell yet" lets a pipeline hold a merge for more runs instead of

@@ -113,6 +113,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   1e-12 through df 1e9 and the n matches. The same change fixes JS `tCritical` itself at huge
   df, which was off by 4e-5 at df 1e12 and 0.16 at df 1e20; it now holds scipy within 1e-15
   past df 1e5.
+- An unexpected exception in either CLI printed a stack trace and exited 1, which `--gate` reads
+  as regressed. Both CLIs now print one line, `eval-kit: internal error, a bug in eval-kit and not
+  in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues`, and exit 2. The
+  help text, the README exit table and `SKILL.md` say so.
 - At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
   `power` said the target was too small for the spread, where the answer is 2. Python crashed
   with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.

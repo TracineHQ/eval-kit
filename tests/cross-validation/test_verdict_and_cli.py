@@ -901,6 +901,43 @@ def test_cli_edge_cases_match_byte_for_byte(tmp_path, args_fn):
     assert "Traceback" not in py.stderr
 
 
+def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
+    """An exception the CLIs do not expect is a bug, not bad input. Both must
+    print the same one line and exit 2, not a stack trace with exit 1, which
+    --gate reads as regressed. The fault is injected where output is written."""
+    js_wrapper = tmp_path / "broken.mjs"
+    js_wrapper.write_text(
+        f"import {{ main }} from {json.dumps(JS_CLI.as_uri())};\n"
+        "console.log = () => { throw new Error('injected'); };\n"
+        "process.exitCode = main(process.argv.slice(2));\n"
+    )
+    py_wrapper = tmp_path / "broken.py"
+    py_wrapper.write_text(
+        "import sys\n"
+        "import eval_kit.cli as cli\n"
+        "real = cli._say\n"
+        "def broken(text, stream=None):\n"
+        "    if stream is None:\n"
+        "        raise RuntimeError('injected')\n"
+        "    real(text, stream)\n"
+        "cli._say = broken\n"
+        "sys.exit(cli.main(sys.argv[1:]))\n"
+    )
+    base = _raw(tmp_path, "b.json", b"[80.1, 82.4, 79.0, 83.5]")
+    var = _raw(tmp_path, "v.json", b"[83.9, 81.2, 86.0, 84.7]")
+    expected = (
+        "eval-kit: internal error, a bug in eval-kit and not in your input. "
+        "Please report it: https://github.com/TracineHQ/eval-kit/issues\n"
+    )
+    for args in (
+        ["power", "--std", "8", "--target", "5"],
+        ["compare", "--baseline", base, "--variant", var, "--target", "2", "--gate"],
+    ):
+        js = _run(["node", str(js_wrapper)], args, None)
+        py = _run([sys.executable, str(py_wrapper)], args, None)
+        assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == (2, "", expected)
+
+
 def test_importing_the_js_cli_does_not_run_it():
     """main() is exported for reuse; importing the module must not parse
     process.argv or set an exit code."""

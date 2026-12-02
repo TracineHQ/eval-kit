@@ -589,6 +589,29 @@ function cliJson(...args) {
 const PILOT_BASE = [80.1, 82.4, 79.0, 83.5];
 const PILOT_VARI = [83.9, 81.2, 86.0, 84.7];
 
+test('cli: an unexpected exception exits 2 with one line, not a stack trace', async () => {
+  // Regression: it escaped main(), so Node printed a stack trace and exited 1,
+  // which --gate reads as regressed.
+  const { main } = await import('../cli.mjs');
+  const { log, error } = console;
+  const errors = [];
+  console.log = () => {
+    throw new Error('injected');
+  };
+  console.error = (text) => errors.push(text);
+  let code;
+  try {
+    code = main(['power', '--std', '8', '--target', '5']);
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+  assert.equal(code, 2);
+  assert.deepEqual(errors, [
+    'eval-kit: internal error, a bug in eval-kit and not in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues',
+  ]);
+});
+
 test('cli power sizes two arrays as independent runs, from the pooled std', () => {
   // Regression: 0.1.0 paired two arrays by index, answered in items, and
   // refused unequal lengths with a --paired error nobody had asked for.

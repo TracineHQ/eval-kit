@@ -61,11 +61,17 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage or input error,
-3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
+error, 3 cant_tell or a constant arm (--gate).
 `;
 
 class UsageError extends Error {}
+
+// Any other exception is a bug here, not in the input. Exit 2 with one line
+// rather than Node's stack trace and exit 1, which --gate reads as regressed.
+// Same text as the Python CLI.
+const INTERNAL_ERROR =
+  'eval-kit: internal error, a bug in eval-kit and not in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues';
 
 // Pass/fail scores (every value 0 or 1) are refused until the exact paired
 // test ships: the t-tests misstate p on them. Same text as the Python CLI.
@@ -462,6 +468,15 @@ function attachNegativeValues(argv) {
 }
 
 export function main(argv) {
+  try {
+    return run(argv);
+  } catch {
+    console.error(INTERNAL_ERROR);
+    return EXIT_USAGE;
+  }
+}
+
+function run(argv) {
   let parsed;
   try {
     parsed = parseArgs({

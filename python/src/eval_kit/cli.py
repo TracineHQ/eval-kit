@@ -74,8 +74,8 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage or input error,
-3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
+error, 3 cant_tell or a constant arm (--gate).
 """
 
 # verdict() field names in the JSON contract shared with the JS CLI.
@@ -92,6 +92,15 @@ JSON_KEYS = {
 
 class UsageError(Exception):
     pass
+
+
+# Any other exception is a bug here, not in the input. Exit 2 with one line
+# rather than a traceback and exit 1, which --gate reads as regressed. Same
+# text as the JS CLI.
+_INTERNAL_ERROR = (
+    "eval-kit: internal error, a bug in eval-kit and not in your input. "
+    "Please report it: https://github.com/TracineHQ/eval-kit/issues"
+)
 
 
 # Pass/fail scores (every value 0 or 1) are refused until the exact paired
@@ -689,6 +698,14 @@ def _parse_args(argv: Sequence[str]) -> Args:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except Exception:
+        _say(_INTERNAL_ERROR, sys.stderr)
+        return EXIT_USAGE
+
+
+def _main(argv: Sequence[str] | None) -> int:
     try:
         args = _parse_args(sys.argv[1:] if argv is None else argv)
     except UsageError as err:
