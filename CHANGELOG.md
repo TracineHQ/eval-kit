@@ -180,8 +180,9 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   a read-only fd, printed the OSError and exited 120; it now drops the output and keeps the exit
   code, as the JS CLI does. On a full stdout pipe that another process had left non-blocking it
   printed a BlockingIOError and exited 120, or, unbuffered (`python -u`, `PYTHONUNBUFFERED`),
-  printed nothing and kept the exit code. It now waits for the reader and prints everything, as
-  the JS CLI does, buffered or not, and on stderr too.
+  printed only what fit (often nothing, a cut-off start or a lone newline) and kept the exit
+  code. It now waits for the reader and prints everything, as the JS CLI does, buffered or not,
+  and on stderr too.
 - Two parse errors read differently in the two CLIs. For `--help=1` the JS CLI printed Node's
   own `Option '-h, --help' does not take an argument`, and for `--=x` the Python CLI printed
   `unknown option: --`. Both now say `--help takes no value` and `unknown option: --=x`.
