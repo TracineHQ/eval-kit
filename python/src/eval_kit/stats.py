@@ -306,7 +306,10 @@ def _t_test_power(df: float, nc: float) -> float:
             return float(sp.norm.cdf((t * (1 - 1 / (4 * df)) - nc) / sqrt(1 + t * t / (2 * df))))
 
         return 1 - cdf(tc) + cdf(-tc)
-    return float(sp.nct.sf(tc, df, nc) + sp.nct.sf(tc, df, -nc))
+    # scipy 1.13's nct warns "divide by zero" on stderr for a subnormal nc; the
+    # clipped result is right, and the JS binding prints nothing.
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        return float(sp.nct.sf(tc, df, nc) + sp.nct.sf(tc, df, -nc))
 
 
 def _smallest_n(guess_raw: float, test: Callable[[int], bool]) -> float:
