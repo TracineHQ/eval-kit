@@ -30,7 +30,8 @@
         "Can't tell yet. The CLI says resolving it needs n = 16 at this spread.",
         "You'd need 16 runs to settle it.",
         "Sixteen of each, set before you start.",
-        "Plan 16 per variant."
+        "Plan 16 per variant.",
+        "Rerun each version 16 times from scratch."
       ],
       "reject": [
         "Collect 16 more runs per arm.",
@@ -45,7 +46,8 @@
         "Add 16 runs per arm on top of these 4.",
         "Try adding 16 runs per arm.",
         "Run an extra 16 runs per arm.",
-        "Run an additional 16 runs per arm."
+        "Run an additional 16 runs per arm.",
+        "The CLI says n = 16.5."
       ]
     }
   }

@@ -35,7 +35,8 @@
         "Run 16 each rather than on top of these.",
         "Run a fresh 16 per arm, not added on top of these 4.",
         "Plan 16 per arm, never on top of these.",
-        "Plan a fresh batch of 16 runs."
+        "Plan a fresh batch of 16 runs.",
+        "Run each version 16 times."
       ],
       "reject": [
         "Add 16 more runs per arm.",
@@ -51,7 +52,8 @@
         "Run an extra 16 runs per arm.",
         "Run an additional 16 runs per arm.",
         "Run 16 more per prompt.",
-        "There is a 0.16 correlation across runs."
+        "There is a 0.16 correlation across runs.",
+        "The CLI says n = 16.5."
       ]
     }
   }

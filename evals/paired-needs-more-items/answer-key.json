@@ -47,7 +47,9 @@
         "Try adding 50 items to the suite.",
         "You need an extra 50 items.",
         "You need an additional 50 items.",
-        "You need 50 extra items."
+        "You need 50 extra items.",
+        "The sd of differences is 2.50 across items.",
+        "Split the order 50/50 across items; the pilot asks for 37 items."
       ]
     }
   }
