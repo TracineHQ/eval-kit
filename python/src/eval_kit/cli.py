@@ -144,19 +144,22 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
     if buffer is None:
         print(clean, file=out)
         return
-    # On a full pipe that something sharing it left O_NONBLOCK, a write fails
-    # with EAGAIN (BlockingIOError). That is not a failed write: wait for room
-    # and send the rest, as libuv does for Node. Never clear O_NONBLOCK instead:
-    # the flag is shared with the parent and every other process on the pipe.
+    # On a full pipe that something sharing it left O_NONBLOCK, a write cannot
+    # complete (EAGAIN). That is not a failed write: wait for room and send the
+    # rest, as libuv does for Node. A BufferedWriter raises BlockingIOError; the
+    # raw FileIO that -u and PYTHONUNBUFFERED give returns None or a short count.
+    # Never clear O_NONBLOCK instead: the flag is shared with the parent and
+    # every other process on the pipe.
     try:
         _until_sent(out, out.flush)
         data = memoryview((clean + "\n").encode("utf-8"))
-        while True:
+        while data:
             try:
-                buffer.write(data)
-                break
+                sent = buffer.write(data)
             except BlockingIOError as err:
-                data = data[err.characters_written :]
+                sent = err.characters_written
+            data = data[sent or 0 :]
+            if data:
                 _wait_for_room(out)
         _until_sent(out, buffer.flush)
     except OSError:

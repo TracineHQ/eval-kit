@@ -1003,9 +1003,11 @@ def test_cli_keeps_the_exit_code_when_stdout_cannot_be_written(scores, tmp_path,
         assert results[0] == results[1] == (expected, b""), argv
 
 
-def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int) -> tuple[int, bytes, bytes]:
-    """Run cmd with stdout on an O_NONBLOCK pipe that has `room` bytes free.
-    Drain it once the CLI has had time to write into it, or has exited."""
+def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str) -> tuple[int, bytes, bytes]:
+    """Run cmd with `stream` (stdout or stderr) on an O_NONBLOCK pipe that has
+    `room` bytes free, and the other stream on a plain pipe. Drain it once the
+    CLI has had time to write into it, or has exited. Returns the exit code,
+    what reached the full pipe, and the other stream."""
     r, w = os.pipe()
     os.set_blocking(w, False)
     filler = 0
@@ -1016,7 +1018,8 @@ def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int) -> tuple[in
         except BlockingIOError:
             pass
     filler -= len(os.read(r, room))
-    proc = subprocess.Popen(cmd + argv, stdout=w, stderr=subprocess.PIPE, cwd=REPO)
+    pipes: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, stream: w}
+    proc = subprocess.Popen(cmd + argv, cwd=REPO, **pipes)
     os.close(w)
     with contextlib.suppress(subprocess.TimeoutExpired):
         proc.wait(timeout=1.5)  # a CLI that drops its output exits before the drain
@@ -1026,30 +1029,40 @@ def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int) -> tuple[in
     try:
         while chunk := os.read(r, 65536):
             out.extend(chunk)
-        _, err = proc.communicate()
+        stdout, stderr = proc.communicate()
     finally:
         watchdog.cancel()
         os.close(r)
     assert out[:filler] == b"x" * filler
-    return proc.returncode, bytes(out[filler:]), err
+    return proc.returncode, bytes(out[filler:]), stderr if stream == "stdout" else stdout
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
-@pytest.mark.parametrize("output", ["text", "json", "help"])
-def test_cli_waits_out_a_full_non_blocking_stdout_pipe(scores, output):
+@pytest.mark.parametrize("unbuffered", [False, True], ids=["buffered", "unbuffered"])
+@pytest.mark.parametrize("output", ["text", "json", "help", "usage error"])
+def test_cli_waits_out_a_full_non_blocking_pipe(scores, output, unbuffered):
     """A full pipe that something sharing it left O_NONBLOCK fails a write with
     EAGAIN. That is not a failed write: both CLIs wait for the reader and print
-    every byte. Python dropped the output, or all of it past the room left."""
+    every byte, on stdout and on stderr. Python dropped the output, or all of it
+    past the room left. Under -u (or PYTHONUNBUFFERED) its stream writes to the
+    fd directly and returns a short count instead of raising, and it still did."""
     compare = ["compare", "--baseline", scores("b.json", [80] * 5), "--variant", scores("v.json", [85] * 5)]
     compare += ["--target", "3", "--gate"]
-    argv, code = {"text": (compare, 3), "json": ([*compare, "--json"], 3), "help": (["--help"], 0)}[output]
+    argv, code, stream = {
+        "text": (compare, 3, "stdout"),
+        "json": ([*compare, "--json"], 3, "stdout"),
+        "help": (["--help"], 0, "stdout"),
+        "usage error": (["compare", "--nope"], 2, "stderr"),
+    }[output]
     expected = subprocess.run(["node", str(JS_CLI), *argv], capture_output=True, cwd=REPO, timeout=60)
-    assert expected.returncode == code and expected.stdout and not expected.stderr
-    runs = [(cmd, room) for room in (0, 1024) for cmd in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"])]
+    want, other = (expected.stdout, expected.stderr) if stream == "stdout" else (expected.stderr, expected.stdout)
+    assert expected.returncode == code and want and not other
+    python = [sys.executable, *(["-u"] if unbuffered else []), "-m", "eval_kit"]
+    runs = [(cmd, room) for room in (0, 1024) for cmd in (["node", str(JS_CLI)], python)]
     with ThreadPoolExecutor(len(runs)) as pool:
-        results = list(pool.map(lambda run: _through_a_full_pipe(run[0], argv, run[1]), runs))
+        results = list(pool.map(lambda run: _through_a_full_pipe(run[0], argv, run[1], stream), runs))
     for run, result in zip(runs, results, strict=True):
-        assert result == (code, expected.stdout, b""), run
+        assert result == (code, want, other), run
 
 
 def test_importing_the_js_cli_does_not_run_it():
