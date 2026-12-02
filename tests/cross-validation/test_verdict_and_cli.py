@@ -85,6 +85,20 @@ VERDICT_CASES = [
     ("rounding tie", [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 9], {"target": 2}),
     # The variance ratio underflows to 0; Python divided by zero sizing needed.
     ("spreads over 1e154 apart", [0, 1000, 2000], [0, 1e-160, 2e-160], {"target": 100}),
+    # The paired flat check's edge, 8 ulps of the largest score: differences
+    # spanning 6 ulps of 64 are no spread, 9 ulps a real one.
+    (
+        "paired spread of 6 ulps",
+        [64.0] * 4,
+        [64 + i * 2 * math.ulp(64) for i in range(4)],
+        {"target": 0.5, "paired": True},
+    ),
+    (
+        "paired spread of 9 ulps",
+        [64.0] * 4,
+        [64 + i * 3 * math.ulp(64) for i in range(4)],
+        {"target": 0.5, "paired": True},
+    ),
 ]
 
 EXPECTED = {
@@ -113,6 +127,8 @@ EXPECTED = {
     "both arms constant, different means": ("cant_tell", "zero_spread"),
     "rounding tie": ("cant_tell", "underpowered"),
     "spreads over 1e154 apart": ("cant_tell", "underpowered"),
+    "paired spread of 6 ulps": ("cant_tell", "zero_spread"),
+    "paired spread of 9 ulps": ("no_change", "within_target"),
 }
 
 PY_FIELDS = {

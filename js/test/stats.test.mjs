@@ -282,6 +282,19 @@ test("pairedTTest() returns the sentinel when the differences' spread rounds to 
   }
 });
 
+test('pairedTTest() calls differences flat up to 8 ulps of the largest score', () => {
+  // 64 is a power of 2, so its ulp is 64 * EPSILON and the edge is exactly 8
+  // ulps: differences spanning 6 ulps are no spread, 9 ulps a real one.
+  const ulp = 64 * Number.EPSILON;
+  const base = [64, 64, 64, 64];
+  const flat = pairedTTest(base, base.map((v, i) => v + i * 2 * ulp));
+  assert.deepEqual([flat.dz, flat.sdDiff, flat.se, flat.p], [99, 0, 0, 0]);
+  // Differences 0, 3, 6 and 9 ulps: sample std sqrt(15) ulps, |dz| 4.5 / sqrt(15).
+  const real = pairedTTest(base, base.map((v, i) => v + i * 3 * ulp));
+  assert.ok(Math.abs(real.sdDiff / (Math.sqrt(15) * ulp) - 1) < 1e-12, String(real.sdDiff));
+  assert.ok(Math.abs(Math.abs(real.dz) - 4.5 / Math.sqrt(15)) < 1e-9, String(real.dz));
+});
+
 test('pairedTTest() gives t the sign of diff when every difference is the same', () => {
   assert.equal(pairedTTest([5, 6, 7], [4, 5, 6]).t, Infinity);
   assert.equal(pairedTTest([4, 5, 6], [5, 6, 7]).t, -Infinity);

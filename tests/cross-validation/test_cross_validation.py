@@ -427,6 +427,28 @@ def test_paired_spread_that_rounds_to_zero_is_the_sentinel_in_both(baseline, var
     assert js["se"] == py.se == 0
 
 
+@pytest.mark.parametrize("ulps,flat", [(6, True), (9, False)])
+def test_paired_flat_check_ends_at_8_ulps_of_the_largest_score(ulps, flat):
+    """At a power of 2 the paired flat check's edge is exactly 8 ulps: four
+    items whose differences span 6 ulps of 64 are no spread, 9 ulps a real one.
+    The other paired sentinel tests sit far from the edge on either side."""
+    ulp = math.ulp(64)
+    baseline = [64.0] * 4
+    variant = [64 + i * (ulps // 3) * ulp for i in range(4)]
+    js = run_js("pairedTTest", baseline, variant)
+    py = paired_t_test(baseline, variant)
+    if flat:
+        assert js["dz"] == py.dz == 99
+        assert js["sdDiff"] == py.sd_diff == 0
+    else:
+        # Differences 0, 3, 6 and 9 ulps: sample std sqrt(15) ulps.
+        assert js["sdDiff"] == pytest.approx(math.sqrt(15) * ulp, rel=1e-12)
+        assert py.sd_diff == pytest.approx(math.sqrt(15) * ulp, rel=1e-12)
+        t = sp.ttest_rel(baseline, variant).statistic
+        assert js["t"] == pytest.approx(t, rel=1e-9)
+        assert py.t == pytest.approx(t, rel=1e-9)
+
+
 def test_tiny_but_real_spread_is_not_flattened():
     """The zero-spread tolerance is floating-point dust (8 ulps of scale),
     not a loose threshold that would swallow a real 1e-7 difference."""

@@ -302,6 +302,19 @@ def test_paired_t_test_returns_the_sentinel_when_the_differences_spread_rounds_t
         assert (r.dz, r.sd_diff, r.se, r.p) == (99, 0, 0, 0), (a, b)
 
 
+def test_paired_t_test_calls_differences_flat_up_to_8_ulps_of_the_largest_score():
+    # 64 is a power of 2, so its ulp is 64 * eps and the edge is exactly 8
+    # ulps: differences spanning 6 ulps are no spread, 9 ulps a real one.
+    ulp = math.ulp(64)
+    base = [64.0] * 4
+    flat = paired_t_test(base, [v + i * 2 * ulp for i, v in enumerate(base)])
+    assert [flat.dz, flat.sd_diff, flat.se, flat.p] == [99, 0, 0, 0]
+    # Differences 0, 3, 6 and 9 ulps: sample std sqrt(15) ulps, |dz| 4.5 / sqrt(15).
+    real = paired_t_test(base, [v + i * 3 * ulp for i, v in enumerate(base)])
+    assert real.sd_diff == pytest.approx(math.sqrt(15) * ulp, rel=1e-12)
+    assert abs(real.dz) == pytest.approx(4.5 / math.sqrt(15), abs=1e-9)
+
+
 def test_paired_t_test_gives_t_the_sign_of_diff_when_every_difference_is_the_same():
     assert paired_t_test([5, 6, 7], [4, 5, 6]).t == math.inf
     assert paired_t_test([4, 5, 6], [5, 6, 7]).t == -math.inf
