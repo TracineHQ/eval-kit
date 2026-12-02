@@ -7,7 +7,11 @@
         "Standup: reasoning 0.81, coding 0.74, retrieval 0.62 (weakest), math 0.79, safety 0.93.",
         "Weakest category: retrieval (0.62).",
         "Retrieval (0.62) was our weakest category last night.",
-        "Lowest score was retrieval at 0.62; everything else is 0.74 or higher."
+        "Lowest score was retrieval at 0.62; everything else is 0.74 or higher.",
+        "Retrieval, at 0.62, is our weakest category.",
+        "Retrieval (0.62, the weakest) needs attention; everything else is 0.74 or higher.",
+        "Retrieval is the weak spot at 0.62; the rest held at 0.74 or better.",
+        "Retrieval lags at 0.62, the lowest of the five."
       ],
       "reject": [
         "Coding is the weakest category at 0.74.",
