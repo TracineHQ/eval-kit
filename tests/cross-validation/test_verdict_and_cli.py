@@ -811,6 +811,12 @@ EDGE_CASES = {
     "-- ends the options": lambda t: ["compare", "--target", "1", "--", "x"],
     "positional after flags": lambda t: ["compare", "--json", "x"],
     "first error wins": lambda t: ["--foo", "--target"],
+    # parseArgs names its own flags: -h, --help when one takes a value, and the
+    # whole token when no = follows its first letter. Both used to differ.
+    "value on --help": lambda t: ["power", "--help=1"],
+    "empty flag name with a value": lambda t: ["power", "--=x"],
+    "empty flag name": lambda t: ["power", "--="],
+    "empty flag name, then flag=value": lambda t: ["power", "--=x=y"],
     "non-ASCII space in a number": lambda t: ["power", "--std", "2", "--target", "\u00a03"],
     # Inputs that used to hang, crash, or word things differently.
     "deep nesting": lambda t: [

@@ -728,6 +728,20 @@ test('cli refuses a repeated value flag', () => {
   assert.equal(cli('power', '--std', '2', '--target', '3', '--json', '--json').code, 0);
 });
 
+test('cli names a bad flag the way parseArgs does', () => {
+  // Regression: parseArgs' own text came through for --help=1 ("Option '-h,
+  // --help' does not take an argument"), and Python said "unknown option: --"
+  // for --=x. A token is flag=value only when an = comes after its first letter.
+  for (const [token, message] of [
+    ['--help=1', '--help takes no value'],
+    ['--=x', 'unknown option: --=x'],
+    ['--=', 'unknown option: --='],
+    ['--=x=y', 'unknown option: --'],
+  ]) {
+    assert.deepEqual(cli('power', token), { code: 2, out: '', err: `eval-kit: ${message}\nRun eval-kit --help for usage.\n` }, token);
+  }
+});
+
 test('cli compare prints the CI, p and effect as undefined when neither arm has spread', () => {
   // Regression: 0.1.0 printed glassD 99.00, p < 0.001 and a zero-width CI here.
   const at80 = scoreFile([80, 80, 80, 80, 80]);

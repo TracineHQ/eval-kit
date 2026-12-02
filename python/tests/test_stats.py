@@ -801,6 +801,19 @@ def test_cli_refuses_a_repeated_value_flag(cli, score_file):
     assert cli("power", "--std", "2", "--target", "3", "--json", "--json")[0] == 0
 
 
+def test_cli_names_a_bad_flag_the_way_parse_args_does(cli):
+    # Regression: the JS CLI passed parseArgs' own text through for --help=1, and
+    # this one said "unknown option: --" for --=x, where parseArgs names "=x".
+    # A token is flag=value only when an = comes after its first letter.
+    for token, message in [
+        ("--help=1", "--help takes no value"),
+        ("--=x", "unknown option: --=x"),
+        ("--=", "unknown option: --="),
+        ("--=x=y", "unknown option: --"),
+    ]:
+        assert cli("power", token) == (2, "", f"eval-kit: {message}\nRun eval-kit --help for usage.\n"), token
+
+
 def test_cli_compare_prints_the_ci_p_and_effect_as_undefined_when_neither_arm_has_spread(cli, cli_json, score_file):
     # Regression: 0.1.0 printed glassD 99.00, p < 0.001 and a zero-width CI here.
     at80, at85 = score_file([80, 80, 80, 80, 80]), score_file([85, 85, 85, 85, 85])

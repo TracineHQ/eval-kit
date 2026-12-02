@@ -445,7 +445,8 @@ function parseErrorText(message) {
   if (unknown) return `unknown option: ${unknown[1]}`;
   const missing = message.match(/Option '(--[\w-]+)(?: <value>)?' argument (missing|is ambiguous)/);
   if (missing) return `${missing[1]} needs a value`;
-  const extra = message.match(/Option '(--[\w-]+)' does not take an argument/);
+  // A flag with a short alias comes as '-h, --help'.
+  const extra = message.match(/Option '(?:-\w, )?(--[\w-]+)' does not take an argument/);
   if (extra) return `${extra[1]} takes no value`;
   return message;
 }

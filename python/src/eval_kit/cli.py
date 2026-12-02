@@ -683,7 +683,9 @@ def _parse_args(argv: Sequence[str]) -> Args:
             args.command += tokens[i:]
             break
         if token.startswith("--"):
-            name, eq, value = token[2:].partition("=")
+            # As parseArgs: flag=value only when an = follows the flag's first
+            # character, so --=x is a flag named "=x" and --=x=y one named "".
+            name, eq, value = token[2:].partition("=") if "=" in token[3:] else (token[2:], "", "")
             attr = name.replace("-", "_")
             if name in VALUE_FLAGS:
                 if not eq:

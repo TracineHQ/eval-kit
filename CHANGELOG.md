@@ -149,6 +149,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   a `--json` reader expects JSON; it now drops it. When the reader of its output left early
   (`eval-kit ... | head`), it printed a BrokenPipeError and exited 120; it now keeps the
   verdict's exit code and prints nothing.
+- Two parse errors read differently in the two CLIs. For `--help=1` the JS CLI printed Node's
+  own `Option '-h, --help' does not take an argument`, and for `--=x` the Python CLI printed
+  `unknown option: --`. Both now say `--help takes no value` and `unknown option: --=x`.
 
 ## [0.2.0] - 2026-10-15
 
