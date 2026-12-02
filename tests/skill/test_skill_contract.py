@@ -15,7 +15,7 @@ varies run to run. This suite pins everything around it that can be pinned:
    the Claude Code skills reference) and only mentions flags and functions
    that exist.
 4. **README examples are real output.**
-5. **Public text has no emdashes.**
+5. **Public text has no em or en dashes.**
 
 Run (from repo root):
     cd python && pytest ../tests/skill/ -v
@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -32,6 +33,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from eval_kit.stats import paired_t_test
 
 REPO = Path(__file__).resolve().parents[2]
 EVALS = REPO / "evals"
@@ -236,15 +239,20 @@ def test_prompt_grants_the_tools_the_case_needs(case):
 def test_suite_covers_the_skill_rules():
     """Each rule in SKILL.md has a case: underpowered, pairing, sizing,
     a constant baseline, missing target, lower-is-better, out of scope, more
-    items than exist, repeats per item, topping up, both arms constant, an
-    unrelated prompt the skill must ignore, and a near miss it must ignore."""
+    items than exist, repeats per item, topping up, both arms constant, a real
+    shift below the target, an unrelated prompt the skill must ignore, and a
+    near miss it must ignore. Step 4 reports no_change with reason
+    below_target as real but smaller than the bar, not as no change at all,
+    so that case must keep that answer."""
     expected = {
         "underpowered-improvement", "per-item-pairing", "size-before-running", "constant-baseline",
         "asks-for-target", "lower-is-better", "pass-fail-out-of-scope", "ignores-unrelated-request",
         "paired-needs-more-items", "repeats-averaged-per-item", "top-up-runs",
-        "both-arms-constant", "ignores-single-run-summary",
+        "both-arms-constant", "real-shift-below-target", "ignores-single-run-summary",
     }  # fmt: skip
     assert expected <= set(CASES)
+    below = answer_key("real-shift-below-target")["expect"]
+    assert (below["verdict"], below["reason"]) == ("no_change", "below_target")
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +322,42 @@ def test_lower_is_better_case_discriminates(tmp_path):
         assert result[field] == value
 
 
+def test_repeats_case_discriminates(tmp_path):
+    """Keying each call as its own item must give a different answer than
+    averaging each item's calls, in both CLIs. The config moves some items and
+    not others, so one item's calls move together, and the per-call design
+    reads k times the items as independent."""
+    key = answer_key("repeats-averaged-per-item")
+    per_call = {
+        arm: {f"{item}_{i}": c for item, calls in key["calls"][arm].items() for i, c in enumerate(calls, 1)}
+        for arm in ("baseline", "variant")
+    }
+    wrong = key["per_call_expect"]
+    assert (wrong["verdict"], wrong["reason"]) != (key["expect"]["verdict"], key["expect"]["reason"])
+    for cli in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"]):
+        right = json.loads(run_cli(cli, key, tmp_path, "--json").stdout)
+        result = json.loads(run_cli(cli, {**key, **per_call}, tmp_path, "--json").stdout)
+        assert result["nBaseline"] == 3 * right["nBaseline"]
+        for field, value in key["expect"].items():
+            assert right[field] == value, f"{cli[0]} averaged: {field} is {right[field]}"
+        for field, value in wrong.items():
+            assert result[field] == value, f"{cli[0]} per call: {field} is {result[field]}"
+
+
+def test_repeats_case_data_comes_from_its_generator(tmp_path):
+    """tests/skill/repeats_case_data.mjs writes the repeats case's prompt table
+    and answer-key data from a fixed seed. Run on a copy, it must leave both
+    files as committed, so hand edits to the data cannot drift from it."""
+    case = Path("evals", "repeats-averaged-per-item")
+    script = Path("tests", "skill", "repeats_case_data.mjs")
+    for rel in (script, case / "prompt.md", case / "answer-key.json"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, tmp_path / rel)
+    subprocess.run(["node", str(tmp_path / script)], check=True)
+    for name in ("prompt.md", "answer-key.json"):
+        assert (tmp_path / case / name).read_bytes() == (REPO / case / name).read_bytes(), f"{name} differs"
+
+
 @pytest.mark.parametrize("case", NUMERIC)
 def test_llm_rubric_numbers_match_the_answer_key(case, tmp_path):
     """Rubrics that quote the answer must quote the CLI's answer: the prompt's
@@ -375,17 +419,18 @@ def test_below_target_grader_accepts_the_skill_report_template():
     cannot drift apart."""
     _, body = split_frontmatter(SKILL)
     template = re.search(r"^ {4}(<VERDICT> at a .*)$", body, re.M).group(1)
-    key = answer_key("repeats-averaged-per-item")
+    key = answer_key("real-shift-below-target")
     filled = {
         "<VERDICT>": key["expect"]["verdict"].replace("_", " ").upper(),
         "<target>": str(key["target"]),
-        "<unit>": "s",
-        "<higher or lower>": "lower",
+        "<unit>": "point",
+        "<higher or lower>": "higher",
+        "<set before the run, or say when it was set>": "set before the run",
     }
     for slot, value in filled.items():
         template = template.replace(slot, value)
     assert "<" not in template, template
-    assert grader_matches(regex_graders("repeats-averaged-per-item")["below-target"], template), template
+    assert grader_matches(regex_graders("real-shift-below-target")["below-target"], template), template
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c not in NEGATIVE])
@@ -459,6 +504,76 @@ def test_skill_mentions_only_flags_the_cli_has():
     help_text = subprocess.run(["node", str(JS_CLI), "--help"], capture_output=True, text=True).stdout
     for flag in set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", body)):
         assert flag in help_text, f"SKILL.md mentions {flag}, the CLI has no such flag"
+
+
+def report_template() -> list[str]:
+    _, body = split_frontmatter(SKILL)
+    section = body.split("## Reporting", 1)[1].split("\n## ", 1)[0]
+    return [line.strip() for line in section.splitlines() if line.startswith("    ")]
+
+
+def test_report_template_fits_every_verdict():
+    """The block is filled in for every comparison, so no line may be false for
+    some verdict. The target is not always set before the run (asks-for-target
+    proposes one). zero_spread has no CI, p, or effect (the CLI prints
+    undefined). Step 4 asks improved and regressed to say when the estimate is
+    below the target."""
+    lines = report_template()
+    assert lines[0].endswith("<set before the run, or say when it was set>."), lines[0]
+    zero = [line for line in lines if line.startswith("<zero_spread:")]
+    assert len(zero) == 1, "no zero_spread line"
+    for word in ("CI", "p,", "effect", "harness"):
+        assert word in zero[0], f"zero_spread line misses {word!r}"
+    below = [line for line in lines if line.startswith("<improved or regressed")]
+    assert len(below) == 1, "no line for the estimate below the target"
+    assert "estimate is below the target" in below[0]
+
+
+def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
+    """SKILL.md hands pass/fail off by score type, at any number of items:
+    report the discordant counts and name McNemar's exact test, with no p
+    computed by hand or in ad hoc code. The pass-fail case grades exactly that,
+    and its FAIL clause names the same routes to a p. Item count is no guide:
+    when few items flip, the paired t-test is anti-conservative even at 300
+    items. The CLI refuses 0/1 scores (exit 2) rather than print that p, and
+    SKILL.md says to check the scores and not run `compare` or a `power` pilot
+    on them."""
+    _, body = split_frontmatter(SKILL)
+    hand_off = " ".join(next(p for p in body.split("\n\n") if p.startswith("Out of scope:")).split())
+    for phrase in (
+        "pass/fail scores, at any number of items", "0 or 1", "do not run `compare` or `power`", "discordant",
+        "McNemar's exact test", "by hand", "ad hoc code", "different items", "exact binomial",
+    ):  # fmt: skip
+        assert phrase in hand_off, f"SKILL.md pass/fail hand-off misses {phrase!r}"
+    assert "few hundred" not in hand_off, "pass/fail is out of scope at every size"
+    _, rubric = graders("pass-fail-out-of-scope")["verdict"]
+    pass_line = next(line for line in rubric.splitlines() if line.startswith("PASS"))
+    fail_line = next(line for line in rubric.splitlines() if line.startswith("FAIL"))
+    assert "McNemar's exact test" in pass_line and "discordant" in pass_line and "per-case" in pass_line
+    for route in ("p-value", "by hand", "ad hoc code", "t-test"):
+        assert route in fail_line, f"pass-fail FAIL clause misses {route!r}"
+    # 300 items, 4 flip from fail to pass and none the other way. McNemar's exact
+    # two-sided p is 2 * 0.5**4 = 0.125; the paired t-test says 0.045. Both CLIs
+    # refuse the data with the same message instead of running that t-test.
+    items = {f"c{i}": int(i % 4 != 0) for i in range(300)}
+    key = {
+        "command": "compare",
+        "target": 0.05,
+        "baseline": items,
+        "variant": {**items, **dict.fromkeys(("c0", "c4", "c8", "c12"), 1)},
+    }
+    flips = Counter((items[i], key["variant"][i]) for i in items if items[i] != key["variant"][i])
+    assert flips == {(0, 1): 4}
+    mcnemar = 2 * 0.5 ** flips.total()
+    assert mcnemar == 0.125
+    t_test = paired_t_test(list(items.values()), list(key["variant"].values()))
+    assert t_test is not None and round(t_test.p, 3) == 0.045 < 0.05 < mcnemar
+    clis = (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"])
+    refusals = [run_cli(cli, key, tmp_path, "--json") for cli in clis]
+    for refusal in refusals:
+        assert (refusal.returncode, refusal.stdout) == (2, ""), refusal.stdout
+        assert "every score in both arms is 0 or 1 (pass/fail)" in refusal.stderr, refusal.stderr
+    assert refusals[0].stderr == refusals[1].stderr
 
 
 def test_skill_names_only_exported_functions():
@@ -540,12 +655,41 @@ def test_every_version_string_agrees():
 # Public copy
 # ---------------------------------------------------------------------------
 
-PUBLIC_COPY = ["SKILL.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "python/README.md", "js/README.md"]
+DASHES = {"\u2014": "emdash", "\u2013": "en dash"}
 
 
-def test_public_copy_has_no_emdashes():
-    """Public text writes -- or rewrites the sentence. evals/results/ is local run output."""
-    files = [REPO / name for name in PUBLIC_COPY]
-    files += [p for p in sorted(EVALS.rglob("*")) if p.is_file() and "results" not in p.relative_to(EVALS).parts]
-    found = [str(p.relative_to(REPO)) for p in files if "\u2014" in p.read_text(encoding="utf-8")]
-    assert not found, f"emdash in {found}"
+def public_files() -> list[str]:
+    """Every file git tracks, and new ones it would (untracked, not ignored).
+    evals/results/ is local run output."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO,
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+    return sorted({name for name in listed.split("\0") if name and not name.startswith("evals/results/")})
+
+
+def test_public_copy_has_no_long_dashes():
+    """Public text writes -- or rewrites the sentence. Every text file in the
+    repo is public: manifests, templates, package metadata and code included.
+    A file with a NUL byte counts as binary and is skipped, and so is a UTF-16
+    file, which has NULs. Any other file must decode as UTF-8 or the test fails
+    naming it, so a single-byte encoding such as cp1252 cannot hide a dash."""
+    found = []
+    not_utf8 = []
+    for name in public_files():
+        path = REPO / name
+        if not path.is_file():  # deleted in the work tree, still in the index
+            continue
+        data = path.read_bytes()
+        if b"\0" in data:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            not_utf8.append(name)
+            continue
+        found += [f"{label} in {name}" for dash, label in DASHES.items() if dash in text]
+    assert not not_utf8, f"text files that are not UTF-8: {not_utf8}"
+    assert not found, found

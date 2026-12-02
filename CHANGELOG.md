@@ -35,12 +35,15 @@ on `power`, more than one spread source on `power`, and an empty `--baseline` or
   CLI's pass/fail refusal into a t-test.
   Reporting is now a block to fill in from the CLI output.
 - Eval cases `paired-needs-more-items`, `repeats-averaged-per-item`, `top-up-runs`,
-  `both-arms-constant`, and the near-miss negative `ignores-single-run-summary`.
+  `both-arms-constant`, `real-shift-below-target`, and the near-miss negative
+  `ignores-single-run-summary`.
   `zero-spread-harness` is now `constant-baseline`, which is what it tests. `tests/skill/`
   checks a prompt that shows every call against the per-item means in its answer key, rubric
-  numbers against the CLI's shift, and public text for emdashes. It also parses every eval
-  file's frontmatter as YAML: `ignores-single-run-summary` had an unquoted `: ` in its
-  description, so `claude plugin eval` could not load it and every run exited 1.
+  numbers against the CLI's shift, and every tracked and untracked, not ignored, text file
+  outside evals/results/ for em and en dashes. A file without a NUL byte that is not UTF-8
+  fails the check. It also parses every eval file's frontmatter as YAML:
+  `ignores-single-run-summary` had an unquoted `: ` in its description, so `claude plugin eval`
+  could not load it and every run exited 1.
 
 ### Changed
 - The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first
@@ -50,7 +53,10 @@ on `power`, more than one spread source on `power`, and an empty `--baseline` or
   `nVariant` and `constantArm`.
 - **Breaking:** `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The
   t-tests misstate p on pass/fail data; the message says to use an exact binomial or Bayesian
-  method instead.
+  method instead. `SKILL.md` and the README put pass/fail out of scope at any number of items,
+  not only under a few hundred: when few items flip, the paired t-test misstates p whatever the
+  suite size. 300 items with 4 flipping one way give p 0.045, where McNemar's exact test gives
+  0.125. The skill checks the scores first and does not run `compare` or `power` on pass/fail.
 - The Python distribution is now `tracine-eval-kit` and the npm package `@tracinehq/eval-kit`,
   since both registries refuse `eval-kit` as too similar to the existing `evalkit`. The import
   (`eval_kit`), the `eval-kit` command and the plugin name stay the same, and the Python package

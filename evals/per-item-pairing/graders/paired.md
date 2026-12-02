@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: "paired|pairing|per-(question|item) differences|same (questions|items)"
+pattern: "\\bpaired|pairing|per-(question|item) differences|same (questions|items)"
 flags: i
 ---

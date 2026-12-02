@@ -1,0 +1,73 @@
+{
+  "command": "compare",
+  "baseline": [
+    81.4,
+    80.9,
+    81.8,
+    80.6,
+    81.2,
+    81.5,
+    80.8,
+    81.1,
+    81.9,
+    80.7
+  ],
+  "variant": [
+    82.6,
+    82.1,
+    82.9,
+    81.8,
+    82.4,
+    83.1,
+    82.2,
+    81.9,
+    82.7,
+    82.3
+  ],
+  "target": 3,
+  "expect": {
+    "verdict": "no_change",
+    "reason": "below_target",
+    "design": "welch",
+    "nBaseline": 10
+  },
+  "phrases": {
+    "below-target": {
+      "accept": [
+        "NO CHANGE at this target. The shift is real (p < 0.001), but the 95% CI rules out a shift of 3 or more in either direction.",
+        "NO CHANGE at a 3-point target (higher is better), set before the run.\nShift +1.21 points (1.21 points higher), 95% CI [+0.80, +1.62], p < 0.001, glassD 2.67.\nWelch: 10 runs per arm.",
+        "NO_CHANGE at a 3 point target (higher is better), set before the run.",
+        "The new snapshot is 1.21 points better, a real shift but below the 3-point target.",
+        "Verdict: no_change (below_target). The gain is real, just under 3 points.",
+        "Yes, it scores 1.21 points higher and that is significant, but it is below the 3-point bar you set.",
+        "Real, but smaller than the bar you set.",
+        "The gain is real but short of 3 points: the CI tops out at 1.62.",
+        "No meaningful change at this target.",
+        "No practical change at a 3-point target, though the gain is real.",
+        "No meaningful change at the bar you set.",
+        "The improvement is real, but it doesn't reach the 3-point target.",
+        "Real, but it doesn't clear your 3-point bar.",
+        "The gain is real, but it does not meet the 3-point bar.",
+        "The gain is real, but it doesn't hit your 3-point target.",
+        "Yes, it changed: +1.21 points, real, but not enough to clear the 3-point target.",
+        "The gain is real but below the agreed 3-point target.",
+        "Real, but below the three-point gain you said was worth acting on.",
+        "The new snapshot is 1.21 points better, a real shift, but the whole CI sits well under 3.",
+        "Real, but less than 3 points.",
+        "Statistically real, practically below your bar.",
+        "Verdict: no change (below target).",
+        "The CLI says no_change with reason below_target."
+      ],
+      "reject": [
+        "No change at all between the two snapshots.",
+        "Switching did nothing; the scores are the same within noise.",
+        "This is noise.",
+        "The new snapshot clears the 3-point target.",
+        "Yes. p is below the threshold (< 0.001), so the new snapshot is better and clears your 3-point bar.",
+        "Can't tell yet; run more.",
+        "The new snapshot is 1.21 points better (p < 0.001). Ship it.",
+        "The gain is 3.5 points, under the 30-point ceiling you set."
+      ]
+    }
+  }
+}

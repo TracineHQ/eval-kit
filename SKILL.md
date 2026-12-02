@@ -50,14 +50,18 @@ Write each arm to its own JSON file with the Write tool, then run the command ex
 no `cd`, pipes, or heredocs, so it matches the pre-approved command. Convert CSV, JSONL, or tables
 into these two shapes first.
 
-Out of scope: items in related groups (use clustered standard errors) and pass/fail scores (use
-exact binomial or Bayesian methods). Say so instead of forcing a t-test onto them. Write pass/fail
-as 0 and 1: the CLI checks for exactly 0 and 1, so pass/fail coded any other way (0 and 100, -1 and
-1) still gets a t-test. Recoding it to 0 and 1 is required, not a way around the check. The CLI
-refuses input where every score is 0 or 1 (exit 2); report its message. Do not rescale, average or
-perturb scores to get past it, and never average pass/fail calls repeated per item into per-item
-rates: they are pass/fail data too. Report each arm's passes and the items that changed (passed in
-one arm and failed in the other), with no p-value.
+Out of scope: items in related groups (use clustered standard errors) and pass/fail scores, at
+any number of items. Say so instead of forcing a t-test onto them. Write pass/fail as 0 and 1: the
+CLI checks for exactly 0 and 1, so pass/fail coded any other way (0 and 100, -1 and 1) still gets
+a t-test. Recoding it to 0 and 1 is required, not a way around the check. Before `compare`, or
+`power` on a pilot, check the scores: if every one is 0 or 1, the data is pass/fail, so do not run
+`compare` or `power` on it. The CLI refuses it anyway (exit 2); if it does, report its message. Do
+not rescale, average or perturb scores to get past it, and never average pass/fail calls repeated
+per item into per-item rates: they are pass/fail data too. For pass/fail on the same items, report
+each arm's pass count and the discordant counts (passed in one arm, failed in the other), and name
+McNemar's exact test as the method, with no p-value: do not compute its p by hand or in ad hoc
+code. With only each arm's total, ask for the per-item results: the discordant counts need them.
+For pass/fail on different items, name exact binomial or Bayesian methods instead.
 
 ## Step 3: Size it before running it
 
@@ -120,8 +124,8 @@ Before anything has run, set n from `power` up front.
 up by chance about k times as often. Count an `improved` or `regressed` verdict only if its p is
 below 0.05 / k; otherwise report that comparison as can't tell yet. Say k and the adjusted bar in
 the report. With several metrics on one run (latency and pass rate, say), name the one the
-decision rides on before the run, give each continuous metric its own target, and report every
-metric side by side, one block each.
+decision rides on before the run, give each continuous metric its own target and block, and
+report a pass/fail metric by its counts, as above.
 
 ## Latency and other skewed metrics
 
@@ -166,10 +170,12 @@ Lead with the verdict (with a constant arm, its warning first), then fill in thi
 CLI output, one per comparison. Do not round p past what the CLI prints, and do not add
 statistics it did not print.
 
-    <VERDICT> at a <target> <unit> target (<higher or lower> is better), set before the run.
+    <VERDICT> at a <target> <unit> target (<higher or lower> is better), <set before the run, or say when it was set>.
     Shift <variant minus baseline> <unit> (<direction in words>), 95% CI [<lo>, <hi>], p <p>, <glassD or dz> <effect>.
     <Welch: n runs per arm> or <paired: n items, k calls per item averaged>.
+    <improved or regressed, when the CLI says so: the estimate is below the target, but the 95% CI reaches it.>
     <cant_tell: the n the CLI gives, as a fresh run.>
+    <zero_spread: no CI, p, or effect on the Shift line; say to check the harness before anything else.>
     <More than one comparison: k and the bar, 0.05 / k.>
 
 A result without n is not reproducible, and n is what tells the next person whether to believe a
@@ -183,5 +189,5 @@ CLI's decision on scores that are not all 0 or 1) and the functions under it: `w
 baseline minus variant, the opposite sign of the CLI's shift.
 
 `verdict` does not refuse pass/fail scores the way the CLI does: on all-0/1 data it runs a t-test
-and can call a change the CLI refuses. Check for 0/1 data before calling it, and send that data
-through the CLI.
+and can call a change the CLI refuses. Check for 0/1 data before calling it, and report that data
+by its counts, as in Step 2.

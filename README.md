@@ -221,9 +221,11 @@ are roughly continuous. It does not do:
   before trusting the verdict.
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
-- **Pass/fail scores.** The CLI refuses input where every score is 0 or 1 (exit 2): a t-test
-  misstates p on it. The library functions do not check. Use exact binomial or Bayesian methods
-  instead.
+- **Pass/fail scores**, at any suite size. The CLI refuses input where every score is 0 or 1
+  (exit 2); the library functions do not check. On the same items in both arms, the paired t-test
+  misstates p when few items flip between the arms, however many items there are; use McNemar's
+  exact test. On different items, use exact binomial or Bayesian methods: t- and z-based intervals
+  are unreliable below a few hundred items (Bowyer et al. below).
 - **Bootstrap or rank-based tests.**
 
 For those, [evalstats](https://github.com/ianarawjo/evalstats) and

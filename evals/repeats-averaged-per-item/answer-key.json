@@ -3,283 +3,294 @@
   "calls": {
     "baseline": {
       "r1": [
-        3.652,
-        3.98,
-        3.455
+        5.216,
+        3.957,
+        4.127
       ],
       "r2": [
-        3.181,
-        4.033,
-        4.258
+        4.011,
+        3.609,
+        3.596
       ],
       "r3": [
-        5.841,
-        4.757,
-        5.808
+        5.688,
+        5.072,
+        5.33
       ],
       "r4": [
-        5.843,
-        5.505,
-        6.443
+        3.615,
+        4.062,
+        3.354
       ],
       "r5": [
-        5.776,
-        5.298,
-        4.292
+        6.911,
+        6.482,
+        7.026
       ],
       "r6": [
-        4.193,
-        7.482,
-        6.391
+        3.535,
+        3.547,
+        3.995
       ],
       "r7": [
-        5.605,
-        3.167,
-        3.07
+        4.635,
+        4.143,
+        4.023
       ],
       "r8": [
-        3.694,
-        3.361,
-        4.333
+        4.219,
+        4.235,
+        5.182
       ],
       "r9": [
-        4.737,
-        4.748,
-        5.23
+        5.681,
+        5.726,
+        5.342
       ],
       "r10": [
-        9.835,
-        6.765,
-        6.083
+        3.196,
+        2.886,
+        3.39
       ],
       "r11": [
-        4.964,
-        4.185,
-        3.761
+        5.143,
+        4.695,
+        5.028
       ],
       "r12": [
-        5.343,
-        5.076,
-        5.922
+        4.625,
+        5.118,
+        4.825
       ],
       "r13": [
-        7.086,
-        4.112,
-        4.004
+        6.416,
+        6.071,
+        5.175
       ],
       "r14": [
-        3.132,
-        3.128,
-        2.92
+        6.601,
+        6.097,
+        7.073
       ],
       "r15": [
-        4.175,
-        5.43,
-        5.516
+        3.642,
+        5.027,
+        4.743
       ],
       "r16": [
-        4.855,
-        4.925,
-        3.524
+        5.646,
+        5.204,
+        4.968
       ],
       "r17": [
-        3.736,
-        4.713,
-        6.253
+        5.688,
+        5.877,
+        5.954
       ],
       "r18": [
-        8.09,
-        6.739,
-        4.778
+        6.013,
+        4.537,
+        6.211
       ],
       "r19": [
-        3.574,
-        4.196,
-        4.485
+        5.337,
+        4.315,
+        5.913
       ],
       "r20": [
-        4.1,
-        4.996,
-        3.701
+        4.827,
+        4.786,
+        4.748
       ]
     },
     "variant": {
       "r1": [
-        3.466,
-        3.504,
-        3.595
+        6.747,
+        6.213,
+        6.353
       ],
       "r2": [
-        3.589,
-        3.671,
-        3.435
+        3.558,
+        3.224,
+        2.996
       ],
       "r3": [
-        4.995,
-        4.709,
-        5.304
+        4.599,
+        4.139,
+        4.282
       ],
       "r4": [
-        4.442,
-        5.251,
-        5.509
+        3.959,
+        4.085,
+        4.514
       ],
       "r5": [
-        4.926,
-        4.822,
-        3.667
+        6.608,
+        6.194,
+        5.958
       ],
       "r6": [
-        3.597,
-        6.922,
-        3.766
+        5.52,
+        4.966,
+        5.709
       ],
       "r7": [
-        2.998,
-        3.043,
-        2.879
+        3.281,
+        2.331,
+        3.586
       ],
       "r8": [
-        3.339,
-        3.05,
-        3.416
+        2.436,
+        2.987,
+        2.552
       ],
       "r9": [
-        4.262,
-        4.927,
-        4.561
+        2.191,
+        3.629,
+        2.984
       ],
       "r10": [
-        6.712,
-        6.666,
-        5.594
+        4.707,
+        4.404,
+        4.884
       ],
       "r11": [
-        3.838,
-        4.273,
-        5.417
+        2.881,
+        2.784,
+        2.627
       ],
       "r12": [
-        4.89,
-        4.758,
-        4.834
+        5.592,
+        5.288,
+        5.749
       ],
       "r13": [
-        4.486,
-        6.903,
-        5.293
+        6.227,
+        6.057,
+        6.062
       ],
       "r14": [
-        3.337,
-        4.657,
-        2.979
+        5.786,
+        6.808,
+        6.01
       ],
       "r15": [
-        6.69,
-        4.018,
-        6.408
+        2.604,
+        2.58,
+        3.527
       ],
       "r16": [
-        4.544,
-        4.13,
-        4.47
+        6.178,
+        5.587,
+        5.408
       ],
       "r17": [
-        4.339,
-        4.065,
-        4.75
+        6.164,
+        5.511,
+        6.217
       ],
       "r18": [
-        4.636,
-        5.95,
-        5.105
+        2.97,
+        3.507,
+        3.73
       ],
       "r19": [
-        4.151,
-        4.381,
-        4.69
+        3.624,
+        3.453,
+        4.145
       ],
       "r20": [
-        3.913,
-        3.704,
-        3.073
+        4.006,
+        2.415,
+        3.018
       ]
     }
   },
   "baseline": {
-    "r1": 3.696,
-    "r2": 3.824,
-    "r3": 5.469,
-    "r4": 5.93,
-    "r5": 5.122,
-    "r6": 6.022,
-    "r7": 3.947,
-    "r8": 3.796,
-    "r9": 4.905,
-    "r10": 7.561,
-    "r11": 4.303,
-    "r12": 5.447,
-    "r13": 5.067,
-    "r14": 3.06,
-    "r15": 5.04,
-    "r16": 4.435,
-    "r17": 4.901,
-    "r18": 6.536,
-    "r19": 4.085,
-    "r20": 4.266
+    "r1": 4.433,
+    "r2": 3.739,
+    "r3": 5.363,
+    "r4": 3.677,
+    "r5": 6.806,
+    "r6": 3.692,
+    "r7": 4.267,
+    "r8": 4.545,
+    "r9": 5.583,
+    "r10": 3.157,
+    "r11": 4.955,
+    "r12": 4.856,
+    "r13": 5.887,
+    "r14": 6.59,
+    "r15": 4.471,
+    "r16": 5.273,
+    "r17": 5.84,
+    "r18": 5.587,
+    "r19": 5.188,
+    "r20": 4.787
   },
   "variant": {
-    "r1": 3.522,
-    "r2": 3.565,
-    "r3": 5.003,
-    "r4": 5.067,
-    "r5": 4.472,
-    "r6": 4.762,
-    "r7": 2.973,
-    "r8": 3.268,
-    "r9": 4.583,
-    "r10": 6.324,
-    "r11": 4.509,
-    "r12": 4.827,
-    "r13": 5.561,
-    "r14": 3.658,
-    "r15": 5.705,
-    "r16": 4.381,
-    "r17": 4.385,
-    "r18": 5.23,
-    "r19": 4.407,
-    "r20": 3.563
+    "r1": 6.438,
+    "r2": 3.259,
+    "r3": 4.34,
+    "r4": 4.186,
+    "r5": 6.253,
+    "r6": 5.398,
+    "r7": 3.066,
+    "r8": 2.658,
+    "r9": 2.935,
+    "r10": 4.665,
+    "r11": 2.764,
+    "r12": 5.543,
+    "r13": 6.115,
+    "r14": 6.201,
+    "r15": 2.904,
+    "r16": 5.724,
+    "r17": 5.964,
+    "r18": 3.402,
+    "r19": 3.741,
+    "r20": 3.146
   },
   "target": 1,
   "flags": [
     "--lower-is-better"
   ],
   "expect": {
+    "verdict": "cant_tell",
+    "reason": "underpowered",
+    "design": "paired",
+    "nBaseline": 20,
+    "needed": 32
+  },
+  "per_call_expect": {
     "verdict": "no_change",
     "reason": "below_target",
-    "design": "paired",
-    "nBaseline": 20
+    "nBaseline": 60
   },
   "phrases": {
-    "below-target": {
+    "cant-tell": {
       "accept": [
-        "NO CHANGE at this target. The shift is real (p 0.011), but the 95% CI rules out a shift of 1 or more in either direction.",
-        "The new config is 0.38 s faster, a real shift but below the 1 s target.",
-        "Real, but smaller than the bar you set.",
-        "NO CHANGE at a 1 s target (lower is better), set before the run.",
-        "No meaningful change at this target.",
-        "No change at the 1 s target (lower is better; you set the target before seeing results).",
-        "No meaningful change at a 1 s target (lower is better), set before the run.",
-        "The gain is real and too small to clear that bar.",
-        "Even the top of the interval falls well short of the 1 s you agreed on.",
-        "Even the top of the interval (0.67 s) is below 1 s."
+        "CAN'T TELL YET. The 95% CI includes both no change and a 1-point shift.\nResolving it takes 32 items at the spread seen so far; you have 20.",
+        "CAN'T TELL YET at a 1 s target (lower is better), set before the run.\nShift -0.50 s (0.50 s faster), 95% CI [-1.14, +0.14], p 0.120, dz 0.36.\nPaired: 20 items, 3 calls per item averaged.\nA fresh run at 32 items can settle it.",
+        "CANT_TELL (underpowered) at a 1 s target.",
+        "Not yet. It averages 0.50 s faster, but the CI runs from 1.14 s faster to 0.14 s slower, so we can’t tell yet.",
+        "Inconclusive: plan a fresh run at 32 items, 3 requests each, averaged.",
+        "We cannot tell yet whether the new config is faster.",
+        "We can't yet tell whether the new config is faster by 1 s.",
+        "Too early to tell: the CI [-1.14, +0.14] covers both no change and the 1 s target.",
+        "We can't say yet whether it's 1 s faster.",
+        "We can not tell yet whether the new config is faster.",
+        "The CLI returns cant_tell for this data.",
+        "This comparison is underpowered at 20 items.",
+        "It's too soon to say."
       ],
       "reject": [
-        "No change at all between the configs.",
+        "NO CHANGE at this target. The shift is real (p 0.009), but the 95% CI rules out a shift of 1 or more in either direction.",
+        "NO CHANGE at a 1 s target (lower is better), set before the run.\nShift -0.50 s (0.50 s faster), 95% CI [-0.87, -0.13], p 0.009, dz 0.35.\nPaired: 60 items.",
+        "Verdict: no_change (below_target). The new config is 0.50 s faster, real but under 1 s.",
+        "Yes, 0.50 s faster and significant (p 0.009), but well below the 1.0 s target.",
         "The new config is faster and clears the 1 s target.",
-        "This is noise.",
-        "The new config is slower, by less than 1 s.",
-        "No change at all, a flat result."
+        "No change at all between the configs.",
+        "This is noise."
       ]
     }
   }

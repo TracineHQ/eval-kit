@@ -111,7 +111,7 @@ jobs:
         working-directory: python
         run: mypy
       - name: JS syntax
-        run: for f in js/cli.mjs js/lib/stats.mjs js/examples/*.mjs js/test/*.mjs tests/cross-validation/bridge.mjs; do node --check "$f"; done
+        run: for f in js/cli.mjs js/lib/stats.mjs js/examples/*.mjs js/test/*.mjs tests/cross-validation/bridge.mjs tests/skill/*.mjs; do node --check "$f"; done
 
   cross-validation:
     name: Cross-validation (${{ matrix.os }}, Node ${{ matrix.node }} + Python ${{ matrix.python }})

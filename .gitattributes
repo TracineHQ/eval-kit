@@ -1,0 +1,3 @@
+# The skill tests compare eval files byte for byte, so keep them LF on every checkout.
+evals/**/*.md text eol=lf
+evals/**/*.json text eol=lf
