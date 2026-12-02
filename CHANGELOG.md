@@ -72,9 +72,9 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
 - The PyPI page says to install into a Python 3.12+ virtual environment, since a bare
   `pip install` fails on stock macOS (system Python 3.9, and PEP 668 under Homebrew), and gives
   the uv commands that fetch a matching Python.
-- With no spread in either arm, `welchTTest` and `pairedTTest` give `t` the sign of `diff`, as
-  scipy does. It was positive Infinity even when the variant scored higher. Check `se === 0`
-  first, as before.
+- With no spread in either arm, `welchTTest` / `welch_t_test` and `pairedTTest` /
+  `paired_t_test` give `t` the sign of `diff`, as scipy does. It was positive Infinity even when
+  the variant scored higher. Check `se === 0` (`se == 0` in Python) first, as before.
 - The README scope and `SKILL.md` cover lopsided paired changes on a small suite, where a few
   items move a lot and the rest hold still: the paired t-test can call `improved` several times as
   often as its 5% allows. `SKILL.md` counts the items that went up and down before reporting

@@ -215,7 +215,9 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     u_b = (sb.std / scale) ** 2 / sb.n if scale > 0 else 0.0
     se = scale * sqrt(u_a + u_b)
 
-    # Zero-variance short circuit -- scipy returns nan for t and p here.
+    # Zero-variance short circuit. scipy gives t = +-inf with the sign of diff
+    # and p 0 here, or nan for both when the means are equal, and rounding can
+    # leave it a huge finite t instead. Return the exact limits.
     if se == 0:
         return WelchResult(
             t=0.0 if diff == 0 else copysign(inf, diff),
@@ -268,7 +270,8 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
     df = d.n - 1
 
     # Every item moved by the same amount, up to floating-point rounding in
-    # a - b. scipy returns nan (or ~1e15 with a cancellation warning) here.
+    # a - b. scipy gives t = +-inf and p 0 here (nan when every difference is
+    # 0), or ~1e15 with a cancellation warning when rounding leaves a sliver.
     # descriptive_stats can also flatten the differences on its own: its
     # rounding scale is the largest difference, up to twice the largest score
     # when the arms have opposite signs, and a spread near 1e-170 squares to 0.
