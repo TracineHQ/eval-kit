@@ -152,6 +152,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Two parse errors read differently in the two CLIs. For `--help=1` the JS CLI printed Node's
   own `Option '-h, --help' does not take an argument`, and for `--=x` the Python CLI printed
   `unknown option: --`. Both now say `--help takes no value` and `unknown option: --=x`.
+- The README's `power` bullet now says its n is for detection. A run gated with `--gate` needs
+  the larger resolving n that `compare` reports (`needed` in `--json`): at the `power` n an
+  unchanged build still comes back `cant_tell`, exit 3, about a third of the time.
 
 ## [0.2.0] - 2026-10-15
 

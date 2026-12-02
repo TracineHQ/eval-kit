@@ -142,8 +142,11 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
   95% CI, p, and effect size as `undefined`. `--json` keeps its shape and reports them as null:
   `ciLo`, `ciHi`, `p`, `effect` and `needed` are all null.
 - **`power`** sizes the comparison first: `node js/cli.mjs power --baseline pilot.json --target 3`
-  gives the n with 80% power to detect a target-sized shift, from the baseline's std. Add
-  `--variant` and it reads the design the way `compare` does. Two arrays are independent runs,
+  gives the n with 80% power to detect a target-sized shift, from the baseline's std. That n is
+  for detection. A run gated with `--gate` needs the larger n that `compare` reports as
+  resolving (`needed` in `--json`), about twice as many: at the `power` n an unchanged build
+  still comes back `cant_tell`, exit 3, about a third of the time, and at the resolving n it
+  rarely does. Add `--variant` and it reads the design the way `compare` does. Two arrays are independent runs,
   sized from the pooled std of both arms, `sqrt((sd_baseline^2 + sd_variant^2) / 2)`: at equal n
   per arm that gives the standard error the two spreads give, so a noisier variant raises the
   count instead of being assumed away. Objects keyed by item id, or arrays with `--paired`, are
