@@ -98,9 +98,9 @@ print(required_n(descriptive_stats(baseline).std, 5))
 
 ## Command line
 
-`node js/cli.mjs`, or `eval-kit` from the Python package. Both print identical text, errors, and
-exit codes; `--json` output matches in every key and token except the last digits of computed
-floats (they agree to 1e-9). The Claude Code skill runs it for every number. Known exceptions:
+`node js/cli.mjs`, or `eval-kit` from the Python package; the Claude Code skill runs it for every
+number. Both print identical text, errors, and exit codes; `--json` output matches in every key
+and token except the last digits of computed floats (they agree to 1e-9). Known exceptions:
 
 - Python cannot start when stdin is a directory (`< somedir`), even if no arm reads it, and
   exits 1, which `--gate` reads as regressed.
