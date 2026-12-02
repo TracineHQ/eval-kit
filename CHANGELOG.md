@@ -89,6 +89,16 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   ZeroDivisionError or returned NaN. The CLIs already refused such files.
 - Python `p_value` reads the absolute value of t, as JS `pValue` does. A negative t gave a
   value above 1.
+- Paired scores whose differences agree to the last few bits with the arms on opposite sides of
+  0, such as `[1, 1.0000000000000022]` against `[-1, -1]`, or differences near 1e-170, crashed
+  the Python binding and CLI with ZeroDivisionError (exit 1, which `--gate` reads as regressed).
+  JS gave a dz of Infinity. Both now read them as zero spread: `pairedTTest` gives the dz 99
+  sentinel, and `verdict()` and `compare` give `cant_tell`, reason `zero_spread`.
+- The Python `verdict()` and `compare` crashed with ZeroDivisionError on independent runs whose
+  spreads are more than about 1e154 apart. They now size `needed` as JS does.
+- At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
+  `power` said the target was too small for the spread, where the answer is 2. Python crashed
+  with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.
 
 ## [0.2.0] - 2026-10-15
 

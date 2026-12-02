@@ -83,6 +83,8 @@ VERDICT_CASES = [
     ("identical arms", [5, 5, 5], [5, 5, 5], {"target": 1}),
     ("both arms constant, different means", [80] * 5, [85] * 5, {"target": 3}),
     ("rounding tie", [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 9], {"target": 2}),
+    # The variance ratio underflows to 0; Python divided by zero sizing needed.
+    ("spreads over 1e154 apart", [0, 1000, 2000], [0, 1e-160, 2e-160], {"target": 100}),
 ]
 
 EXPECTED = {
@@ -110,6 +112,7 @@ EXPECTED = {
     "identical arms": ("cant_tell", "zero_spread"),
     "both arms constant, different means": ("cant_tell", "zero_spread"),
     "rounding tie": ("cant_tell", "underpowered"),
+    "spreads over 1e154 apart": ("cant_tell", "underpowered"),
 }
 
 PY_FIELDS = {
@@ -176,6 +179,15 @@ NULL_CASES = {
         UNDEFINED,
     ),
     "paired identical arms": ([1, 2, 3], [1, 2, 3], {"target": 1, "paired": True}, UNDEFINED),
+    # Differences equal to the last bits, arms on opposite sides of 0: Python
+    # raised ZeroDivisionError (exit 1, read as regressed by --gate).
+    "paired dust, opposite signs": ([1, 1.0000000000000022], [-1, -1], {"target": 1, "paired": True}, UNDEFINED),
+    "paired differences near 1e-170": (
+        [0] * 4,
+        [1e-170, 2e-170, 1e-170, 3e-170],
+        {"target": 1, "paired": True},
+        UNDEFINED,
+    ),
     "constant baseline, improved": ([0.8] * 5, [0.86, 0.84, 0.88, 0.85, 0.87], {"target": 0.05}, {"effect"}),
     "constant baseline, regressed": ([0.8] * 5, [0.74, 0.76, 0.72, 0.75, 0.73], {"target": 0.05}, {"effect"}),
     "constant baseline, equal means": ([5, 5, 5], [4, 5, 6], {"target": 1}, {"effect"}),
@@ -745,6 +757,19 @@ EDGE_CASES = {
     "search into the trillions": lambda t: ["power", "--std", "2.1", "--target", "0.00001"],
     "search past the exact limit": lambda t: ["power", "--std", "2.1", "--target", "1e-7"],
     "spread too large to size": lambda t: ["power", "--std", "1e155", "--target", "1e-155"],
+    # Extreme spread-to-target ratios: JS said the target was too small, Python
+    # crashed on subnormal spreads. The answer is the n, 2 or more.
+    "spread under 1e-154 of the target": lambda t: ["power", "--std", "1e-160", "--target", "1"],
+    "tiny spread, huge target": lambda t: ["power", "--std", "2e-300", "--target", "1e10"],
+    "subnormal spread and target": lambda t: ["power", "--std", "5e-324", "--target", "5e-324"],
+    "subnormal paired spread": lambda t: ["power", "--sd-diff", "5e-324", "--target", "1e-323"],
+    "pilot spread near 1e-160": lambda t: [
+        "power",
+        "--baseline",
+        _raw(t, "b.json", b"[0, 1e-160, 2e-160, 3e-160]"),
+        "--target",
+        "1",
+    ],
     # Flags.
     "abbreviated flag": lambda t: ["power", "--std", "2", "--tar", "3"],
     "help": lambda t: ["--help"],

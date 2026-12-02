@@ -260,6 +260,11 @@ def test_welch_returns_null_for_undersized_groups():
         (16, 0.25, 64299),  # z seed overshoots, so the search steps down
         (0.03, 0.01, None),
         (6.491892124788057, 0.028290668449373238, 826596),  # the bisection raises lo
+        # Extreme spread-to-target ratios: JS returned Infinity, Python divided by zero.
+        (2e-300, 1e10, 2),
+        (1e-160, 1, 2),
+        (1, 1e200, 2),
+        (5e-324, 5e-324, 17),
     ],
 )
 def test_required_n_parity(std, delta, expected):
@@ -346,6 +351,29 @@ def test_paired_sentinel_survives_floating_point_rounding(baseline, variant):
     assert js["sdDiff"] == py.sd_diff == 0
 
 
+@pytest.mark.parametrize(
+    "baseline,variant",
+    [
+        ([1, 1.0000000000000022], [-1, -1]),
+        ([0.5, 0.5000000000000011], [-0.5, -0.5]),
+        ([60, 60.000000000000085, 60.00000000000017], [-40, -40, -40]),
+        ([0.3, 0.3, 0.3000000000000005], [-0.3, -0.3, -0.3]),
+        ([0, 1e-170], [0, 0]),
+        ([0, 0, 0, 0], [1e-170, 2e-170, 1e-170, 3e-170]),
+    ],
+)
+def test_paired_spread_that_rounds_to_zero_is_the_sentinel_in_both(baseline, variant):
+    """Differences whose spread stats() rounds to 0 without the paired flat
+    check seeing it: arms on opposite sides of 0 (the differences reach twice
+    the scores) or differences near 1e-170. Python raised ZeroDivisionError and
+    JS gave dz Infinity; both must return the sentinel."""
+    js = run_js("pairedTTest", baseline, variant)
+    py = paired_t_test(baseline, variant)
+    assert js["dz"] == py.dz == 99
+    assert js["sdDiff"] == py.sd_diff == 0
+    assert js["se"] == py.se == 0
+
+
 def test_tiny_but_real_spread_is_not_flattened():
     """The zero-spread tolerance is floating-point dust (8 ulps of scale),
     not a loose threshold that would swallow a real 1e-7 difference."""
@@ -388,6 +416,8 @@ def test_paired_returns_null_for_mismatched_or_undersized_input():
         (0, 5, 2),
         (8, -5, 23),
         (10, 0.3, None),
+        (5e-324, 5e-324, 10),
+        (1e-320, 1, 2),
     ],
 )
 def test_required_n_paired_parity(sd_diff, delta, expected):

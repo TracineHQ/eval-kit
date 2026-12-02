@@ -264,6 +264,21 @@ def test_paired_t_test_returns_dz_99_sentinel_when_every_difference_is_identical
     assert r.se == 0
 
 
+def test_paired_t_test_returns_the_sentinel_when_the_differences_spread_rounds_to_0():
+    # Regression: arms on opposite sides of 0 whose differences agree to a few
+    # ulps, or differences near 1e-170, raised ZeroDivisionError here.
+    for a, b in [
+        ([1, 1.0000000000000022], [-1, -1]),
+        ([0.5, 0.5000000000000011], [-0.5, -0.5]),
+        ([60, 60.000000000000085, 60.00000000000017], [-40, -40, -40]),
+        ([0.3, 0.3, 0.3000000000000005], [-0.3, -0.3, -0.3]),
+        ([0, 1e-170], [0, 0]),
+    ]:
+        r = paired_t_test(a, b)
+        assert r is not None
+        assert (r.dz, r.sd_diff, r.se, r.p) == (99, 0, 0, 0), (a, b)
+
+
 def test_paired_t_test_returns_dz_0_and_p_1_when_arms_are_identical():
     r = paired_t_test([5, 6, 7], [5, 6, 7])
     assert r is not None
@@ -291,6 +306,17 @@ def test_required_n_paired_ignores_the_sign_of_delta_and_never_returns_below_2()
 
 def test_required_n_paired_returns_inf_for_zero_delta():
     assert required_n_paired(8, 0) == math.inf
+
+
+def test_required_n_and_required_n_paired_answer_at_extreme_spread_to_target_ratios():
+    # Regression: Python divided by zero on subnormal spreads, and JS returned
+    # Infinity past a ratio of about 1e154, where these are the answers.
+    assert required_n(2e-300, 1e10) == 2
+    assert required_n(1e-160, 1) == 2
+    assert required_n(1, 1e200) == 2
+    assert required_n(5e-324, 5e-324) == 17
+    assert required_n_paired(5e-324, 5e-324) == 10
+    assert required_n_paired(1e-320, 1) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -493,6 +519,13 @@ def test_verdict_counts_the_paired_items_needed_at_df_n_minus_1():
     # At df n the search would stop one item early, at 5.
     v = verdict([40, 55, 62, 70, 78], [41, 58, 64, 74, 80], 2.75, paired=True)
     assert v.needed == 6
+
+
+def test_verdict_sizes_a_welch_run_when_one_spread_is_under_1e_154_of_the_other():
+    # The variance ratio underflows to 0, so df is n - 1. This divided by zero.
+    v = verdict([0, 1000, 2000], [0, 1e-160, 2e-160], 100)
+    assert v is not None
+    assert (v.verdict, v.reason, v.needed, v.constant_arm) == ("cant_tell", "underpowered", 1540, None)
 
 
 # ---------------------------------------------------------------------------

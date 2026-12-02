@@ -199,7 +199,11 @@ function gammaQ(a, x) {
 }
 
 // P(Z > x) for a standard normal, via erfc(x / sqrt 2) = Q(1/2, x^2 / 2).
+// Past |x| = 40 the tail is below the smallest double; return it before
+// squaring, so a huge or infinite x does not overflow to NaN.
 function normalUpperTail(x) {
+  if (x > 40) return 0;
+  if (x < -40) return 1;
   const q = 0.5 * gammaQ(0.5, (x * x) / 2);
   return x >= 0 ? q : 1 - q;
 }
@@ -432,9 +436,12 @@ export function pairedTTest(a, b) {
   const df = d.n - 1;
 
   // Every item moved by the same amount, up to floating-point rounding in a - b.
+  // stats() can also flatten the differences on its own: its rounding scale is
+  // the largest difference, up to twice the largest score when the arms have
+  // opposite signs, and a spread near 1e-170 squares to 0.
   let scale = 0;
   for (let i = 0; i < a.length; i++) scale = Math.max(scale, Math.abs(a[i]), Math.abs(b[i]));
-  if (d.range <= 8 * Number.EPSILON * scale) {
+  if (d.std === 0 || d.range <= 8 * Number.EPSILON * scale) {
     return {
       t: diff === 0 ? 0 : Infinity,
       df,
@@ -485,7 +492,8 @@ export function requiredN(std, delta) {
   const d = Math.abs(delta);
   // Ratios, not squares, so tiny or huge inputs overflow to Infinity cleanly.
   const guess = Math.ceil(2 * (Z_95 + Z_POWER_80) ** 2 * (std / d) * (std / d));
-  return smallestN(guess, (n) => tTestPower(2 * n - 2, d / (std * Math.sqrt(2 / n))) >= TARGET_POWER);
+  // d / std first: a tiny std times sqrt(2 / n) would underflow to 0.
+  return smallestN(guess, (n) => tTestPower(2 * n - 2, (d / std) * Math.sqrt(n / 2)) >= TARGET_POWER);
 }
 
 /**
@@ -506,7 +514,7 @@ export function requiredNPaired(sdDiff, delta) {
   if (sdDiff === 0) return 2;
   const d = Math.abs(delta);
   const guess = Math.ceil((Z_95 + Z_POWER_80) ** 2 * (sdDiff / d) * (sdDiff / d));
-  return smallestN(guess, (n) => tTestPower(n - 1, d / (sdDiff / Math.sqrt(n))) >= TARGET_POWER);
+  return smallestN(guess, (n) => tTestPower(n - 1, (d / sdDiff) * Math.sqrt(n)) >= TARGET_POWER);
 }
 
 // Smallest n (runs per arm, or items) at which the 95% CI half-width, at the

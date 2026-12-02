@@ -246,6 +246,21 @@ test('pairedTTest() returns dz=99 sentinel when every difference is identical an
   assert.equal(r.se, 0);
 });
 
+test("pairedTTest() returns the sentinel when the differences' spread rounds to 0", () => {
+  // Regression: arms on opposite sides of 0 whose differences agree to a few
+  // ulps, or differences near 1e-170, gave dz Infinity here and crashed Python.
+  for (const [a, b] of [
+    [[1, 1.0000000000000022], [-1, -1]],
+    [[0.5, 0.5000000000000011], [-0.5, -0.5]],
+    [[60, 60.000000000000085, 60.00000000000017], [-40, -40, -40]],
+    [[0.3, 0.3, 0.3000000000000005], [-0.3, -0.3, -0.3]],
+    [[0, 1e-170], [0, 0]],
+  ]) {
+    const r = pairedTTest(a, b);
+    assert.deepEqual([r.dz, r.sdDiff, r.se, r.p], [99, 0, 0, 0], JSON.stringify([a, b]));
+  }
+});
+
 test('pairedTTest() returns dz=0 and p=1 when arms are identical', () => {
   const r = pairedTTest([5, 6, 7], [5, 6, 7]);
   assert.equal(r.dz, 0);
@@ -271,6 +286,17 @@ test('requiredNPaired() ignores the sign of delta and never returns below 2', ()
 
 test('requiredNPaired() returns Infinity for zero delta', () => {
   assert.equal(requiredNPaired(8, 0), Infinity);
+});
+
+test('requiredN() and requiredNPaired() answer at extreme spread-to-target ratios', () => {
+  // Regression: JS returned Infinity (the CLI said the target was too small for
+  // the spread) and Python divided by zero, where these are the answers.
+  assert.equal(requiredN(2e-300, 1e10), 2);
+  assert.equal(requiredN(1e-160, 1), 2);
+  assert.equal(requiredN(1, 1e200), 2);
+  assert.equal(requiredN(5e-324, 5e-324), 17);
+  assert.equal(requiredNPaired(5e-324, 5e-324), 10);
+  assert.equal(requiredNPaired(1e-320, 1), 2);
 });
 
 // ---------------------------------------------------------------------------
@@ -488,6 +514,12 @@ test('verdict() counts the paired items needed at df n - 1', () => {
   // At df n the search would stop one item early, at 5.
   const v = verdict([40, 55, 62, 70, 78], [41, 58, 64, 74, 80], { target: 2.75, paired: true });
   assert.equal(v.needed, 6);
+});
+
+test('verdict() sizes a Welch run when one spread is under 1e-154 of the other', () => {
+  // The variance ratio underflows to 0, so df is n - 1. Python divided by zero here.
+  const v = verdict([0, 1000, 2000], [0, 1e-160, 2e-160], { target: 100 });
+  assert.deepEqual([v.verdict, v.reason, v.needed, v.constantArm], ['cant_tell', 'underpowered', 1540, null]);
 });
 
 // ---------------------------------------------------------------------------

@@ -256,8 +256,11 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
 
     # Every item moved by the same amount, up to floating-point rounding in
     # a - b. scipy returns nan (or ~1e15 with a cancellation warning) here.
+    # descriptive_stats can also flatten the differences on its own: its
+    # rounding scale is the largest difference, up to twice the largest score
+    # when the arms have opposite signs, and a spread near 1e-170 squares to 0.
     scale = max(max(abs(x) for x in a), max(abs(y) for y in b))
-    if d.range <= 8 * np.finfo(float).eps * scale:
+    if d.std == 0 or d.range <= 8 * np.finfo(float).eps * scale:
         return PairedResult(
             t=0.0 if d.mean == 0 else inf,
             df=df,
@@ -369,7 +372,8 @@ def required_n(std: float, delta: float) -> float:
     guess = 2 * (Z_95 + Z_POWER_80) ** 2 * (std / d) * (std / d)
     return _smallest_n(
         float(ceil(guess)) if isfinite(guess) else guess,
-        lambda n: _t_test_power(2 * n - 2, d / (std * sqrt(2 / n))) >= TARGET_POWER,
+        # d / std first: a tiny std times sqrt(2 / n) would underflow to 0.
+        lambda n: _t_test_power(2 * n - 2, d / std * sqrt(n / 2)) >= TARGET_POWER,
     )
 
 
@@ -390,7 +394,7 @@ def required_n_paired(sd_diff: float, delta: float) -> float:
     guess = (Z_95 + Z_POWER_80) ** 2 * (sd_diff / d) * (sd_diff / d)
     return _smallest_n(
         float(ceil(guess)) if isfinite(guess) else guess,
-        lambda n: _t_test_power(n - 1, d / (sd_diff / sqrt(n))) >= TARGET_POWER,
+        lambda n: _t_test_power(n - 1, d / sd_diff * sqrt(n)) >= TARGET_POWER,
     )
 
 
@@ -500,7 +504,10 @@ def verdict(
             else:
                 sd_ratio = variant_stats.std / r.baseline_std
                 ratio = sd_ratio * sd_ratio
-                needed = _resolving_n(se1, lambda n: (n - 1) * (1 + 2 / (ratio + 1 / ratio)), target)
+                # A ratio that underflows to 0 (spreads over 1e154 apart) is
+                # df n - 1, as JS gets from 1 / 0 = Infinity.
+                factor = 1.0 if ratio == 0 else 1 + 2 / (ratio + 1 / ratio)
+                needed = _resolving_n(se1, lambda n: (n - 1) * factor, target)
 
     significant = shift - margin > 0 or shift + margin < 0
     if flat:
