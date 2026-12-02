@@ -39,6 +39,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
+- Pass/fail scores (every score 0 or 1) are out of scope at any number of items, in `SKILL.md`
+  and the README, not only under a few hundred. When few items flip, the paired t-test misstates
+  p whatever the suite size: 300 items with 4 flipping one way give p 0.045, where McNemar's
+  exact test gives 0.125. This CLI still accepts 0/1 input, so the skill checks the scores first.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
