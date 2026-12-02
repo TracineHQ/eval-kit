@@ -294,7 +294,7 @@ npm_step() {
   http_get npm_latest 'https://registry.npmjs.org/@tracinehq%2feval-kit' || fail_step npm 'cannot read npm registry'
   [[ $http_code == 200 || $http_code == 404 ]] || fail_step npm "npm registry returned HTTP $http_code"
   if [[ $http_code == 404 ]]; then
-    wait_step npm "first npm version, published by hand with 2FA: gh release download v$version -R $SLUG -p 'tracinehq-eval-kit-*.tgz' -D \${TMPDIR:-/tmp}/eval-kit-release-$version && npm publish \${TMPDIR:-/tmp}/eval-kit-release-$version/tracinehq-eval-kit-$version.tgz --access public"
+    wait_step npm "first npm version, published by hand with 2FA (npm login first): D=\$(mktemp -d) && gh release download v$version -R $SLUG -p 'tracinehq-eval-kit-$version.tgz' -p SHA256SUMS -D \"\$D\" && (cd \"\$D\" && grep ' tracinehq-eval-kit-$version.tgz\$' SHA256SUMS | shasum -a 256 -c) && npm publish \"\$D/tracinehq-eval-kit-$version.tgz\" --access public"
   fi
   latest=$(printf '%s' "$http_body" | jq -r '."dist-tags".latest // empty') || fail_step npm 'invalid npm registry JSON'
   if [[ $latest == "$version" ]]; then step npm 'done' "npm latest $version"; return; fi
