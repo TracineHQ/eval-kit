@@ -70,8 +70,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # The same uv as ci.yml. uv 0.13.x writes uv.lock revision 5, as Dependabot's uv does;
+      # 0.13.9 is the newest uv whose checksum this setup-uv bundles. Bump them together.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: '0.13.9'
+          require-checksums: true
           enable-cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
@@ -116,6 +120,8 @@ jobs:
           sparse-checkout: .github/scripts
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: '0.13.9'
+          require-checksums: true
           enable-cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
