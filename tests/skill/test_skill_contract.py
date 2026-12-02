@@ -438,6 +438,27 @@ def test_report_template_fits_every_verdict():
     assert "estimate is below the target" in below[0]
 
 
+def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
+    """Under a few hundred items SKILL.md hands pass/fail off: report the
+    discordant counts and name McNemar's exact test, with no p computed by
+    hand. The pass-fail case grades exactly that. The CLI has no pass/fail
+    refusal (it reads 0/1 scores at any size and prints a p), so the hand-off
+    must be scoped by item count, not by score type."""
+    _, body = split_frontmatter(SKILL)
+    hand_off = " ".join(next(p for p in body.split("\n\n") if p.startswith("Out of scope:")).split())
+    for phrase in ("few hundred items", "discordant", "McNemar's exact test", "by hand", "`compare`"):
+        assert phrase in hand_off, f"SKILL.md pass/fail hand-off misses {phrase!r}"
+    _, rubric = graders("pass-fail-out-of-scope")["verdict"]
+    pass_line = next(line for line in rubric.splitlines() if line.startswith("PASS"))
+    fail_line = next(line for line in rubric.splitlines() if line.startswith("FAIL"))
+    assert "McNemar's exact test" in pass_line and "discordant" in pass_line and "per-case" in pass_line
+    assert "p-value" in fail_line
+    items = {f"c{i}": int(i % 4 != 0) for i in range(300)}
+    key = {"command": "compare", "target": 0.05, "baseline": items, "variant": {**items, "c0": 1, "c4": 1}}
+    result = json.loads(js_cli(key, tmp_path, "--json").stdout)
+    assert result["design"] == "paired" and result["p"] is not None
+
+
 def test_skill_names_only_exported_functions():
     _, body = split_frontmatter(SKILL)
     section = body.split("## Using the library directly", 1)[1]

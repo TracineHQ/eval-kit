@@ -50,9 +50,12 @@ no `cd`, pipes, or heredocs, so it matches the pre-approved command. Convert CSV
 into these two shapes first.
 
 Out of scope: items in related groups (use clustered standard errors) and pass/fail scores on
-fewer than a few hundred items (use exact binomial or Bayesian methods). Say so instead of forcing
-a t-test onto them. For pass/fail, report each arm's count and how many items passed in one arm
-and failed in the other, and put no p-value on them.
+fewer than a few hundred items. Say so instead of forcing a t-test onto them. For pass/fail on
+the same items under that size, report each arm's pass count and the discordant counts (passed in
+one arm, failed in the other), and name McNemar's exact test as the method; do not compute its p
+by hand. With only each arm's total, ask for the per-item results: the discordant counts need
+them. From a few hundred items up, pass/fail scores of 0 and 1 go to `compare` like any other
+per-item score.
 
 ## Step 3: Size it before running it
 
