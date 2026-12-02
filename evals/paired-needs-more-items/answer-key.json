@@ -43,7 +43,11 @@
         "You need 50 additional items.",
         "Add 50 extra items to the suite.",
         "You need another 50 items.",
-        "Add 50 items to the 20 you have."
+        "Add 50 items to the 20 you have.",
+        "Try adding 50 items to the suite.",
+        "You need an extra 50 items.",
+        "You need an additional 50 items.",
+        "You need 50 extra items."
       ]
     }
   }
