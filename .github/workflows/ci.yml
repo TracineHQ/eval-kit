@@ -173,3 +173,23 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.285
       - name: Validate plugin manifest
         run: claude plugin validate .
+
+  # The one check branch protection requires. It needs every job above and passes only when
+  # each succeeded: GitHub reports a job skipped by a condition as "Success" to branch
+  # protection, and no job here has a condition, so a skip means it did not run.
+  ci-ok:
+    if: always()
+    needs: [js, python, min-deps, lint, cross-validation, skill]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Every needed job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s' "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(printf '%s' "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$bad" ]; then
+            echo "::error::did not succeed: $bad"
+            exit 1
+          fi
