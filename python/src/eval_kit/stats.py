@@ -113,7 +113,7 @@ class PairedResult:
 def t_critical(df: float) -> float:
     """t-critical value for 95% CI (two-tailed, alpha=0.05).
 
-    Uses scipy's inverse t-CDF. Exact for all df.
+    Uses scipy's inverse t-CDF, whose precision varies by scipy version.
     """
     if df <= 0:
         return 0.0
