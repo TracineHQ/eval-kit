@@ -163,8 +163,9 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   It does on scores that are not all 0 or 1, but it does not refuse pass/fail data: it runs a
   t-test on it and can call a change the CLI refuses. Both now say so.
 - The `SKILL.md` CI gating section listed exit 3 without saying what a merge check does with it.
-  It now says 3 holds the merge, is not a regression, and calls for a fresh run at the n the CLI
-  reports.
+  It now says 3 holds the merge and is not a regression, and gives each cause its next step: a
+  fresh run at the n the CLI reports when underpowered, and a harness check on zero spread or a
+  constant arm.
 - The Python CLI broke on closed streams where the JS CLI did not. With stdin closed (`<&-`) it
   crashed with a traceback and exit 1, which `--gate` reads as regressed; it now says
   `stdin is not valid JSON` and exits 2. With stderr closed it printed its error on stdout, where

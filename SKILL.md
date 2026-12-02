@@ -160,9 +160,14 @@ input error, 3 cant_tell. A constant arm (`constantArm` set) also exits 3 unless
 regressed: the gate cannot check whether that arm is a ceiling or a broken harness, so it holds.
 Without `--gate` a successful analysis always exits 0.
 
-In a merge check, 3 holds the merge, the same as the `cant_tell` row above: do not let it
-through, and do not report it as a regression. Rerun fresh at the n the CLI reports, without
-adding to the runs already made.
+In a merge check, 3 holds the merge: do not let it through, and do not report it as a
+regression. What comes next depends on why it held:
+
+- `cant_tell` (underpowered): rerun fresh at the n the CLI reports, without adding to the runs
+  already made.
+- `cant_tell` (zero spread): inspect the harness, as in its row above. There is no n to rerun at.
+- A constant arm under `improved` or `no_change`: find out whether that arm is at a ceiling or its
+  harness is broken, as above. A rerun does not settle it.
 
 ## Reporting
 
