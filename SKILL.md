@@ -146,7 +146,7 @@ the rest, name it and check the harness for it before reporting.
 - **Exit 2** prints the reason on stderr (bad JSON, fewer than 2 scores in an arm, item ids that
   don't match, a missing `--target`). Fix the input and rerun. If it says `internal error`, the
   input is not the problem: report the command and the message, and stop. Do not change the scores
-  to get past it.
+  to get past it. The pass/fail refusal is not an input error: report counts as in Step 2.
 - **No `node`** (Node 22+ required): say so and stop. Offer the Python binding as the alternative
   (`pip install -e python/` from a clone, then `eval-kit` with the same flags). Do not estimate the
   numbers instead.
