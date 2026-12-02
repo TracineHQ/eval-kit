@@ -9,6 +9,7 @@ Licensed under the Apache License, Version 2.0.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import warnings
@@ -123,20 +124,33 @@ MAX_SAFE_INTEGER = 2**53 - 1  # JS Number.MAX_SAFE_INTEGER
 MAX_DEPTH = 64
 
 
-def _say(text: str, stream: Any = None) -> None:
+_STDOUT: Any = object()
+
+
+def _say(text: str, stream: Any = _STDOUT) -> None:
     """Write text and a newline as UTF-8 with a \\n line end, as Node does,
     whatever the stream encoding or platform. Lone surrogates (from JSON like
     "\\ud800") come out as U+FFFD, as Node writes them, instead of raising or
-    escaping."""
-    out = stream or sys.stdout
+    escaping. A stream that is closed, or whose reader has left, drops the
+    text, as Node's console does, so the exit code stands."""
+    out = sys.stdout if stream is _STDOUT else stream
+    if out is None:  # the fd was closed at startup (2>&-); Node writes to /dev/null
+        return
     clean = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     buffer = getattr(out, "buffer", None)
     if buffer is None:
         print(clean, file=out)
         return
-    out.flush()
-    buffer.write((clean + "\n").encode("utf-8"))
-    buffer.flush()
+    try:
+        out.flush()
+        buffer.write((clean + "\n").encode("utf-8"))
+        buffer.flush()
+    except BrokenPipeError:
+        # The reader left (eval-kit ... | head). Point the fd at /dev/null so the
+        # flush at exit is quiet too.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, out.fileno())
+        os.close(devnull)
 
 
 def _quote_id(item_id: str) -> str:
@@ -232,7 +246,11 @@ def _as_float(v: Any) -> float | None:
 def _read_scores(path: str) -> dict[str, Any]:
     name = "stdin" if path == "-" else path
     try:
-        raw = sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes()
+        if path != "-":
+            raw = Path(path).read_bytes()
+        else:
+            # A closed fd 0 leaves sys.stdin as None; Node reopens it on /dev/null.
+            raw = sys.stdin.buffer.read() if sys.stdin is not None else b""
     except OSError as err:
         raise UsageError(f"cannot read {name}: {err.strerror}") from None
     # Invalid UTF-8 decodes to U+FFFD, as Node's readFileSync does.

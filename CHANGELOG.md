@@ -143,6 +143,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The `SKILL.md` CI gating section listed exit 3 without saying what a merge check does with it.
   It now says 3 holds the merge, is not a regression, and calls for a fresh run at the n the CLI
   reports.
+- The Python CLI broke on closed streams where the JS CLI did not. With stdin closed (`<&-`) it
+  crashed with a traceback and exit 1, which `--gate` reads as regressed; it now says
+  `stdin is not valid JSON` and exits 2. With stderr closed it printed its error on stdout, where
+  a `--json` reader expects JSON; it now drops it. When the reader of its output left early
+  (`eval-kit ... | head`), it printed a BrokenPipeError and exited 120; it now keeps the
+  verdict's exit code and prints nothing.
 
 ## [0.2.0] - 2026-10-15
 

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import subprocess
+import sys
 from dataclasses import asdict
 
 import pytest
@@ -611,6 +614,42 @@ def test_cli_unexpected_exception_exits_2_with_one_line(monkeypatch, capsys):
         "eval-kit: internal error, a bug in eval-kit and not in your input. "
         "Please report it: https://github.com/TracineHQ/eval-kit/issues\n",
     )
+
+
+def test_cli_reads_a_closed_stdin_as_empty(cli, score_file, monkeypatch):
+    # Regression: a closed fd 0 leaves sys.stdin as None, and reading it raised
+    # (a traceback and exit 1 in 0.2.0). Node reopens fd 0 on /dev/null, so the
+    # JS CLI reads it as empty.
+    monkeypatch.setattr(sys, "stdin", None)
+    r = cli("compare", "--baseline", "-", "--variant", score_file([1.5, 2.5]), "--target", "1", "--gate")
+    assert r == (2, "", "eval-kit: stdin is not valid JSON\n")
+
+
+def test_cli_drops_an_error_when_stderr_is_closed(cli, monkeypatch):
+    # Regression: with sys.stderr None the error went to stdout, where a --json
+    # reader expects JSON. Node reopens a closed fd 2 on /dev/null.
+    monkeypatch.setattr(sys, "stderr", None)
+    assert cli("compare", "--baseline", "missing.json", "--variant", "missing.json", "--target", "1") == (2, "", "")
+
+
+GATE_LOW = [70.1, 71.4, 69.0, 72.5, 70.3, 71.1]
+GATE_HIGH = [80.1, 81.4, 79.0, 82.5, 80.3, 81.1]
+
+
+@pytest.mark.parametrize(("base", "var", "code"), [(GATE_LOW, GATE_HIGH, 0), (GATE_HIGH, GATE_LOW, 1)])
+def test_cli_keeps_the_gate_code_when_the_reader_leaves(score_file, base, var, code):
+    # Regression: writing to a pipe whose reader had left raised BrokenPipeError,
+    # and the CLI exited 120 with a traceback. Node drops the write and keeps
+    # the exit code.
+    args = ["compare", "--baseline", score_file(base), "--variant", score_file(var), "--target", "3", "--gate"]
+    for extra in ([], ["--json"]):
+        read, write = os.pipe()
+        os.close(read)
+        try:
+            r = subprocess.run([sys.executable, "-m", "eval_kit", *args, *extra], stdout=write, stderr=subprocess.PIPE)
+        finally:
+            os.close(write)
+        assert (r.returncode, r.stderr) == (code, b"")
 
 
 @pytest.fixture
