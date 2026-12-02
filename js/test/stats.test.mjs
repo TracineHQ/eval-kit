@@ -304,7 +304,7 @@ test('requiredNPaired() returns Infinity for zero delta', () => {
 });
 
 test('requiredN(), requiredNPaired() and verdict().needed are exact at millions of runs', () => {
-  // Regression: from about 1.6e6 runs JS power drifted by up to 2e-9 at df 1e8,
+  // Regression: from about 1.6e6 runs JS power drifted by up to 4e-9 near df 1e8,
   // so these came out one off from Python and from the exact answer.
   assert.equal(requiredN(1, 0.0031293263670743973), 1603006);
   assert.equal(requiredN(1, 0.002406579227202222), 2710419);
@@ -382,7 +382,7 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
 
 test('tCritical() holds scipy to 1e-15 past df 1e5', () => {
   // Regression: bisection on pValue, which loses about df * eps, was off by
-  // 4e-5 at df 1e12 and 0.16 at df 1e20.
+  // about 1e-5 at df 1e12, 0.013 at df 1e15 and 0.16 near df 6e15.
   assert.ok(Math.abs(tCritical(3206010) - 1.9599647244853784) < 1e-15);
   assert.ok(Math.abs(tCritical(1e8) - 1.9599640082627663) < 1e-15);
   assert.ok(Math.abs(tCritical(1e12) - 1.9599639845424262) < 1e-15);

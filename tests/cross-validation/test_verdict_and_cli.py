@@ -246,7 +246,7 @@ def test_undefined_stats_are_null_in_both_bindings_and_clis(scores, base, var, o
     ids=["paired", "welch"],
 )
 def test_needed_at_tens_of_millions_matches(base, var, opts, expected):
-    """JS power drifted by up to 2e-9 at df 1e8, which put needed one off."""
+    """JS power drifted by up to 4e-9 near df 1e8, which put needed one off."""
     assert run_js("verdict", base, var, opts)["needed"] == _py_verdict(base, var, opts).needed == expected
 
 

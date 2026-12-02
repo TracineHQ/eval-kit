@@ -284,7 +284,7 @@ def test_welch_returns_null_for_undersized_groups():
         (16, 0.25, 64299),  # z seed overshoots, so the search steps down
         (0.03, 0.01, None),
         (6.491892124788057, 0.028290668449373238, 826596),  # the bisection raises lo
-        # Millions of runs: JS power drifted by up to 2e-9 at df 1e8, one off.
+        # Millions of runs: JS power drifted by up to 4e-9 near df 1e8, one off.
         (1, 0.0031293263670743973, 1603006),
         (1, 0.002406579227202222, 2710419),
         (1, 0.0006020988607437198, 43301307),
@@ -553,8 +553,8 @@ def test_t_critical_parity(df):
 @pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
 def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
     """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
-    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 4e-5
-    at df 1e12 and 0.16 at df 1e20."""
+    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 1e-5
+    at df 1e12, 0.013 at df 1e15 and 0.16 near df 6e15."""
     assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 
