@@ -227,25 +227,30 @@ trust_step() {
 
 tag() {
   if tag_on_origin; then step tag 'done' "tag v$version on origin"; return; fi
-  local q local_tag=0 tag_command
+  local q local_tag=0 tag_command tagged
   q=$(printf '%q' "$repo")
-  # A tag left by a failed push only needs the push.
-  if git -C "$repo" rev-parse -q --verify "refs/tags/v$version" >/dev/null; then local_tag=1; fi
+  # A tag left by a failed push only needs the push, if it is signed and on the checked HEAD.
+  if git -C "$repo" rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+    tagged=$(git -C "$repo" rev-parse "v$version^{commit}")
+    [[ $tagged == "$head" ]] || fail_step tag "local tag v$version is on ${tagged:0:7}, not HEAD $short: git -C $q tag -d v$version, then re-run"
+    git -C "$repo" tag -v "v$version" >/dev/null 2>&1 || fail_step tag "local tag v$version does not verify as signed: git -C $q tag -d v$version, then re-run"
+    local_tag=1
+  fi
   if (( local_tag )); then
     tag_command="git -C $q push origin v$version"
   else
-    tag_command="git -C $q pull --ff-only && git -C $q tag -s v$version -m v$version && git -C $q push origin v$version"
+    tag_command="git -C $q tag -s v$version -m v$version $head && git -C $q push origin v$version"
   fi
   if (( ! dry )) && [[ -t 0 ]]; then
-    printf 'Run it now? [y/N] ' >&2
+    printf '%s\nRun it now? [y/N] ' "$tag_command" >&2
     read -r answer || answer=
     if [[ $answer == y || $answer == Y ]]; then
-      if { (( local_tag )) || { git -C "$repo" pull --ff-only >&2 && git -C "$repo" tag -s "v$version" -m "v$version" >&2; }; } \
-        && git -C "$repo" push origin "v$version" >&2; then
-        step tag 'done' "tag v$version on origin"
-        return
+      if (( ! local_tag )) && ! git -C "$repo" tag -s "v$version" -m "v$version" "$head" >&2; then
+        wait_step tag 'signing failed: unlock your signing key (ssh-add) and re-run; never push an unsigned tag'
       fi
-      wait_step tag 'tag command failed; if it was signing, unlock your signing key (ssh-add) and re-run; never push an unsigned tag'
+      git -C "$repo" push origin "v$version" >&2 || wait_step tag "push failed (see above); the signed tag v$version is on $short locally: fix the cause, then re-run"
+      step tag 'done' "tag v$version on origin"
+      return
     fi
   fi
   wait_step tag "$tag_command"
