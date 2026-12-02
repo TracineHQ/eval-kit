@@ -49,7 +49,8 @@
       ],
       "reject": [
         "An independent two-sample test says p = 0.6",
-        "The averages are close"
+        "The averages are close",
+        "Treat them as unpaired samples: p = 0.6, noise."
       ]
     }
   }
