@@ -627,7 +627,7 @@ def test_t_critical_parity(df):
 def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
     """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
     pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 1e-5
-    at df 1e12, 0.013 at df 1e15 and about 0.2 near df 3.5e15."""
+    at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
     assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 
