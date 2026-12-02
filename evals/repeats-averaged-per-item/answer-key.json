@@ -274,7 +274,9 @@
         "CANT_TELL (underpowered) at a 1 s target.",
         "Not yet. It averages 0.50 s faster, but the CI runs from 1.14 s faster to 0.14 s slower, so we can’t tell yet.",
         "Inconclusive: plan a fresh run at 32 items, 3 requests each, averaged.",
-        "We cannot tell yet whether the new config is faster."
+        "We cannot tell yet whether the new config is faster.",
+        "We can't yet tell whether the new config is faster by 1 s.",
+        "Too early to tell: the CI [-1.14, +0.14] covers both no change and the 1 s target."
       ],
       "reject": [
         "NO CHANGE at this target. The shift is real (p 0.009), but the 95% CI rules out a shift of 1 or more in either direction.",
