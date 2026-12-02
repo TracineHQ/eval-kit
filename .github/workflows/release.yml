@@ -10,6 +10,8 @@ name: Release
 # First npm version: npm-stage sees E404 and skips; publish the release's .tgz
 #   by hand with 2FA. In the next release's sitting, run `npm trust github ...`
 #   right before its tag, so that run validates it inside the 48-hour window.
+# A version already on npm (published by hand) skips the stage, so a re-run of
+#   the failed jobs still reaches the GitHub Release.
 # Every release: tag vX.Y.Z, approve the pypi deployment, then
 #   `npm stage list @tracinehq/eval-kit` and `npm stage approve <id>` (2FA).
 
@@ -148,6 +150,11 @@ jobs:
             fi
             printf '%s\n' "$out"
             exit 1
+          fi
+          v="${GITHUB_REF_NAME#v}"
+          if [ "$(npm view "@tracinehq/eval-kit@$v" version 2>/dev/null)" = "$v" ]; then
+            echo "::notice::$v is already on npm: nothing to stage"
+            exit 0
           fi
           npm stage publish --access public
 
