@@ -62,12 +62,13 @@ http_get() {
 auth_error() { [[ $1 == *E401* || $1 == *ENEEDAUTH* || $1 == *'npm login'* ]]; }
 tag_on_origin() { [[ -n $(git -C "$repo" ls-remote --tags origin "refs/tags/v$version") ]]; }
 # npm trust list --json prints one object per config, not an array (an array is read too).
-# Count only the config release.yml's npm-stage job can use: this repo's release.yml,
-# environment npm, with stage publish (createStagedPackage).
-stage_trust_count() {
-  printf '%s' "$1" | jq -s --arg repo "$SLUG" '[.[] | if type == "array" then .[] else . end
-    | select(.type == "github" and .repository == $repo and .file == "release.yml" and .environment == "npm"
-      and ((.permissions // []) | index("createStagedPackage") != null))] | length'
+# Print how many configs it lists, then how many of them release.yml's npm-stage job can use:
+# this repo's release.yml, environment npm, with stage publish (createStagedPackage).
+trust_counts() {
+  printf '%s' "$1" | jq -rs --arg repo "$SLUG" '[.[] | if type == "array" then .[] else . end]
+    | [length, (map(select(.type == "github" and .repository == $repo and .file == "release.yml"
+      and .environment == "npm" and ((.permissions // []) | index("createStagedPackage") != null))) | length)]
+    | @tsv'
 }
 
 preflight() {
@@ -221,7 +222,7 @@ merge() {
 }
 
 trust_step() {
-  local out count command=(npm trust github "$NPM_PKG" --repo "$SLUG" --file release.yml --env npm --allow-stage-publish)
+  local out counts total count command=(npm trust github "$NPM_PKG" --repo "$SLUG" --file release.yml --env npm --allow-stage-publish)
   if tag_on_origin; then step trust skip "tag v$version is already on origin"; return; fi
   http_get npm_package 'https://registry.npmjs.org/@tracinehq%2feval-kit' || fail_step trust 'cannot read npm package'
   [[ $http_code == 200 || $http_code == 404 ]] || fail_step trust "npm package returned HTTP $http_code"
@@ -233,10 +234,11 @@ trust_step() {
     if auth_error "$out"; then wait_step trust 'npm login, then re-run'; fi
     fail_step trust "npm trust list failed: $out"
   }
-  count=$(stage_trust_count "$out") || fail_step trust 'npm trust list returned invalid JSON'
+  counts=$(trust_counts "$out") || fail_step trust 'npm trust list returned invalid JSON'
+  read -r total count <<< "$counts"
   if (( count > 0 )); then step trust 'done' 'npm trust: release.yml, environment npm, stage publish'; return; fi
   # The registry allows one trust config per package, so a different one has to go first.
-  if [[ -n ${out//[[:space:]]/} ]]; then
+  if (( total > 0 )); then
     wait_step trust "the npm trust config is not release.yml, environment npm, with stage publish: npm trust list $NPM_PKG for its id, npm trust revoke $NPM_PKG --id <id>, then ${command[*]}"
   fi
   if (( ! dry )) && [[ -t 0 ]]; then
@@ -245,7 +247,8 @@ trust_step() {
     if [[ $answer == y || $answer == Y ]]; then
       if "${command[@]}" >&2; then
         out=$(npm trust list "$NPM_PKG" --json 2>&1) || wait_step trust 'npm login, then re-run'
-        count=$(stage_trust_count "$out") || fail_step trust 'npm trust list returned invalid JSON'
+        counts=$(trust_counts "$out") || fail_step trust 'npm trust list returned invalid JSON'
+        read -r total count <<< "$counts"
         if (( count > 0 )); then step trust 'done' 'npm trust: release.yml, environment npm, stage publish'; return; fi
       fi
     fi
