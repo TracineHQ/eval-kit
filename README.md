@@ -210,9 +210,11 @@ are roughly continuous. It does not do:
 
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
-- **Pass/fail scores.** When every score is 0 or 1, a t-test misstates p if few items flip between
-  the arms, whatever the suite size. The CLI still accepts such input, so check first. For the
-  same items in both arms use McNemar's exact test; otherwise use exact binomial or Bayesian methods.
+- **Pass/fail scores**, at any suite size. The CLI still accepts them, so check first whether every
+  score is 0 or 1. On the same items in both arms, the paired t-test misstates p when few items
+  flip between the arms, however many items there are; use McNemar's exact test. On different
+  items, use exact binomial or Bayesian methods: t- and z-based intervals are unreliable below a
+  few hundred items (Bowyer et al. below).
 - **Bootstrap or rank-based tests.**
 
 For those, [evalstats](https://github.com/ianarawjo/evalstats) and

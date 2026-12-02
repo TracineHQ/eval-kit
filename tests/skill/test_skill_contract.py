@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -292,6 +293,20 @@ def test_repeats_case_discriminates(tmp_path):
             assert result[field] == value, f"{cli[0]} per call: {field} is {result[field]}"
 
 
+def test_repeats_case_data_comes_from_its_generator(tmp_path):
+    """tests/skill/repeats_case_data.mjs writes the repeats case's prompt table
+    and answer-key data from a fixed seed. Run on a copy, it must leave both
+    files as committed, so hand edits to the data cannot drift from it."""
+    case = Path("evals", "repeats-averaged-per-item")
+    script = Path("tests", "skill", "repeats_case_data.mjs")
+    for rel in (script, case / "prompt.md", case / "answer-key.json"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, tmp_path / rel)
+    subprocess.run(["node", str(tmp_path / script)], check=True)
+    for name in ("prompt.md", "answer-key.json"):
+        assert (tmp_path / case / name).read_bytes() == (REPO / case / name).read_bytes(), f"{name} differs"
+
+
 @pytest.mark.parametrize("case", NUMERIC)
 def test_llm_rubric_numbers_match_the_answer_key(case, tmp_path):
     """Rubrics that quote the answer must quote the CLI's answer: the prompt's
@@ -450,12 +465,13 @@ def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
     and its FAIL clause names the same routes to a p. Item count is no guide:
     when few items flip, the paired t-test is anti-conservative even at 300
     items. This CLI version still reads 0/1 scores and prints that p, so
-    SKILL.md must say to check the scores before `compare`."""
+    SKILL.md must say to check the scores and not run `compare` or a `power`
+    pilot on them."""
     _, body = split_frontmatter(SKILL)
     hand_off = " ".join(next(p for p in body.split("\n\n") if p.startswith("Out of scope:")).split())
     for phrase in (
-        "pass/fail scores, at any number of items", "0 or 1", "`compare`", "discordant", "McNemar's exact test",
-        "by hand", "ad hoc code",
+        "pass/fail scores, at any number of items", "0 or 1", "do not run `compare` or `power`", "discordant",
+        "McNemar's exact test", "by hand", "ad hoc code", "different items", "exact binomial",
     ):  # fmt: skip
         assert phrase in hand_off, f"SKILL.md pass/fail hand-off misses {phrase!r}"
     assert "few hundred" not in hand_off, "pass/fail is out of scope at every size"
@@ -574,8 +590,9 @@ def public_files() -> list[str]:
 def test_public_copy_has_no_long_dashes():
     """Public text writes -- or rewrites the sentence. Every text file in the
     repo is public: manifests, templates, package metadata and code included.
-    A file with a NUL byte is binary and skipped; any other file must be UTF-8,
-    so a dash in another encoding cannot slip past as binary."""
+    A file with a NUL byte counts as binary and is skipped, and so is a UTF-16
+    file, which has NULs. Any other file must decode as UTF-8 or the test fails
+    naming it, so a single-byte encoding such as cp1252 cannot hide a dash."""
     found = []
     not_utf8 = []
     for name in public_files():

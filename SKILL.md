@@ -50,12 +50,13 @@ no `cd`, pipes, or heredocs, so it matches the pre-approved command. Convert CSV
 into these two shapes first.
 
 Out of scope: items in related groups (use clustered standard errors) and pass/fail scores, at
-any number of items. Say so instead of forcing a t-test onto them. Check the scores before running
-`compare`: if every one is 0 or 1, the data is pass/fail, which this CLI version still accepts.
-For pass/fail on the same items, report each arm's pass count and the discordant counts (passed in
-one arm, failed in the other), and name McNemar's exact test as the method; do not compute its p
-by hand or in ad hoc code. With only each arm's total, ask for the per-item results: the
-discordant counts need them.
+any number of items. Say so instead of forcing a t-test onto them. Before `compare`, or `power` on
+a pilot, check the scores: if every one is 0 or 1, the data is pass/fail, so do not run `compare`
+or `power` on it. For pass/fail on the same items, report each arm's pass count and the discordant
+counts (passed in one arm, failed in the other), and name McNemar's exact test as the method; do
+not compute its p by hand or in ad hoc code. With only each arm's total, ask for the per-item
+results: the discordant counts need them. For pass/fail on different items, name exact binomial
+or Bayesian methods instead.
 
 ## Step 3: Size it before running it
 
