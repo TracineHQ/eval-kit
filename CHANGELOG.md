@@ -119,7 +119,8 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
 - `verdict()` returns null (`None` in Python) when `lowerIsBetter` / `lower_is_better` is not
   true or false. JS read any other value, such as 0, 1, null or `"false"`, so that every
   significant result came back `improved`, regressions included. Python did the same with None
-  or a string, and read 0 and 1 as false and true; it now refuses them too.
+  or a string, and read 0 and 1 as false and true; it now refuses them too, and still takes a
+  numpy bool.
 - `stats` / `descriptive_stats`, both t-tests and `verdict()` return null (`None`) when a score
   is NaN or infinite. JS returned NaN fields with a Glass's delta of 99, and Python raised
   ZeroDivisionError or returned NaN. The CLIs already refused such files.

@@ -473,14 +473,16 @@ def verdict(
 
     Returns None for invalid input: fewer than 2 values per arm, mismatched
     lengths when paired, a score that is NaN or infinite, a target that is
-    not a positive number, or a lower_is_better that is not True or False.
+    not a positive number, or a lower_is_better that is not True or False
+    (a numpy bool counts as one).
     """
     if not (isfinite(target) and target > 0):
         return None
     # Any other value would compare unequal in the direction rule below (None,
     # a string) and call every significant result improved, regressions included.
-    if not isinstance(lower_is_better, bool):
+    if not isinstance(lower_is_better, (bool, np.bool_)):
         return None
+    lower_is_better = bool(lower_is_better)
     r: WelchResult | PairedResult | None = (
         paired_t_test(baseline, variant) if paired else welch_t_test(baseline, variant)
     )

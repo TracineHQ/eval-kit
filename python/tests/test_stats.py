@@ -15,6 +15,7 @@ import subprocess
 import sys
 from dataclasses import asdict
 
+import numpy as np
 import pytest
 
 from eval_kit.cli import JSON_KEYS, main
@@ -594,6 +595,16 @@ def test_verdict_returns_none_when_lower_is_better_is_not_true_or_false():
         assert verdict(BASE, drop, 1, lower_is_better=lower_is_better) is None, lower_is_better
     assert verdict(BASE, drop, 1, lower_is_better=False).verdict == "regressed"
     assert verdict(BASE, drop, 1, lower_is_better=True).verdict == "improved"
+
+
+def test_verdict_takes_a_numpy_bool_for_lower_is_better():
+    # Regression: the True-or-False check refused numpy bools, which 0.2.0 read
+    # correctly, so a flag read from numpy or pandas gave None.
+    drop = [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2]
+    for flag, expected in [(np.False_, "regressed"), (np.True_, "improved"), (np.array([False, True])[1], "improved")]:
+        v = verdict(BASE, drop, 1, lower_is_better=flag)
+        assert v is not None and v.verdict == expected, flag
+        assert type(v.lower_is_better) is bool
 
 
 def test_verdict_calls_a_paired_improvement_significant():
