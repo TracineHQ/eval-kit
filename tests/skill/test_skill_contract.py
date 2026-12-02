@@ -196,10 +196,10 @@ def test_suite_covers_the_skill_rules():
         "underpowered-improvement", "per-item-pairing", "size-before-running", "constant-baseline",
         "asks-for-target", "lower-is-better", "pass-fail-out-of-scope", "ignores-unrelated-request",
         "paired-needs-more-items", "repeats-averaged-per-item", "top-up-runs",
-        "both-arms-constant", "below-target-is-not-no-change", "ignores-single-run-summary",
+        "both-arms-constant", "real-shift-below-target", "ignores-single-run-summary",
     }  # fmt: skip
     assert expected <= set(CASES)
-    below = answer_key("below-target-is-not-no-change")["expect"]
+    below = answer_key("real-shift-below-target")["expect"]
     assert (below["verdict"], below["reason"]) == ("no_change", "below_target")
 
 

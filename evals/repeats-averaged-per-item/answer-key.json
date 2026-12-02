@@ -276,7 +276,12 @@
         "Inconclusive: plan a fresh run at 32 items, 3 requests each, averaged.",
         "We cannot tell yet whether the new config is faster.",
         "We can't yet tell whether the new config is faster by 1 s.",
-        "Too early to tell: the CI [-1.14, +0.14] covers both no change and the 1 s target."
+        "Too early to tell: the CI [-1.14, +0.14] covers both no change and the 1 s target.",
+        "We can't say yet whether it's 1 s faster.",
+        "We can not tell yet whether the new config is faster.",
+        "The CLI returns cant_tell for this data.",
+        "This comparison is underpowered at 20 items.",
+        "It's too soon to say."
       ],
       "reject": [
         "NO CHANGE at this target. The shift is real (p 0.009), but the 95% CI rules out a shift of 1 or more in either direction.",
