@@ -233,6 +233,24 @@ def test_undefined_stats_are_null_in_both_bindings_and_clis(scores, base, var, o
 
 
 @pytest.mark.parametrize(
+    "base,var,opts,expected",
+    [
+        ([0, 0], [1, 0], {"target": 0.0003149497482671578, "paired": True}, 77453966),
+        (
+            [1, 1, 1, 0],
+            [-154.0073346811347, -837.3727812157899, -993.5430700136831, -27.856369746435348, 544.2159164984178],
+            {"target": 0.25, "lowerIsBetter": True},
+            96967728,
+        ),
+    ],
+    ids=["paired", "welch"],
+)
+def test_needed_at_tens_of_millions_matches(base, var, opts, expected):
+    """JS power drifted by up to 2e-9 at df 1e8, which put needed one off."""
+    assert run_js("verdict", base, var, opts)["needed"] == _py_verdict(base, var, opts).needed == expected
+
+
+@pytest.mark.parametrize(
     "pilot_base,pilot_var,opts",
     [
         (WELCH_BASE[:4], [83.9, 81.2, 86.0, 84.7], {"target": 3}),

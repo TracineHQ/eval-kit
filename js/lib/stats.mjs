@@ -142,8 +142,11 @@ export const approxPValue = pValue;
 
 /**
  * t-critical value for a 95% CI (two-tailed, alpha=0.05), for any df > 0.
- * Inverts pValue by bisection; matches scipy.stats.t.ppf(0.975, df) within
- * 1e-9. Returns 0 for df <= 0 and NaN for NaN df.
+ * Up to df 1e5 it inverts pValue by bisection. Past that, pValue loses about
+ * df * eps to rounding, so it sums the asymptotic expansion of the t quantile
+ * in powers of 1/df (Abramowitz & Stegun 26.7.5) through the 1/df^4 term; the
+ * next term is below 1e-25 there. Matches scipy.stats.t.ppf(0.975, df) within
+ * 1e-9, and within 1e-15 past df 1e5. Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom
  * @returns {number} t-critical value
@@ -152,6 +155,15 @@ export function tCritical(df) {
   if (Number.isNaN(df)) return NaN;
   if (df === Infinity) return Z_95;
   if (df <= 0) return 0;
+  if (df > 1e5) {
+    const z = Z_95;
+    const z2 = z * z;
+    const g1 = ((z2 + 1) * z) / 4;
+    const g2 = (((5 * z2 + 16) * z2 + 3) * z) / 96;
+    const g3 = ((((3 * z2 + 19) * z2 + 17) * z2 - 15) * z) / 384;
+    const g4 = (((((79 * z2 + 776) * z2 + 1482) * z2 - 1920) * z2 - 945) * z) / 92160;
+    return z + (g1 + (g2 + (g3 + g4 / df) / df) / df) / df;
+  }
   let lo = 0;
   let hi = 1;
   while (pValue(hi, df) > 0.05) hi *= 2;
@@ -210,8 +222,8 @@ function normalUpperTail(x) {
 
 // Noncentral t CDF, P(T <= t), after Lenth (1989), Applied Statistics AS 243.
 // Poisson weights are carried in log space so large noncentrality does not
-// underflow. Absolute error against scipy is ~1e-12 for |nc| <= 30; used for
-// power only. Past |nc| ~ 38 the recurrences lose everything, so switch to the
+// underflow. Absolute error against scipy is under 1e-12 for |nc| <= 37 and
+// df up to 1e9; used for power only. Past |nc| ~ 38 the recurrences lose everything, so switch to the
 // normal approximation (Abramowitz & Stegun 26.7.10), where power is ~1 anyway.
 function noncentralTCdf(t, df, nc) {
   if (Math.abs(nc) > 37) {
@@ -231,10 +243,14 @@ function noncentralTCdf(t, df, nc) {
     let pSum = Math.exp(logP);
     let a = 0.5;
     const b = 0.5 * df;
-    const rxb = Math.pow(1 - x, b);
+    // (1 - x)^b in log space: Math.pow rounds 1 - x first, an error b times larger.
+    const rxb = Math.exp(b * Math.log1p(-x));
     const logB = logBeta(0.5, b);
-    let xOdd = regIncompleteBeta(a, b, x);
     let gOdd = 2 * rxb * Math.exp(a * Math.log(x) - logB);
+    // I_x(1/2, b). At large b, regIncompleteBeta switches to the symmetric
+    // fraction from x ~ 1.5 / b, which drifts by up to 2e-9 at df 1e8. The
+    // direct fraction holds 1e-14 out to x * b = 5, and gOdd is its front factor.
+    let xOdd = b > 1e4 && x * b < 5 ? gOdd * betaContinuedFraction(a, b, x) : regIncompleteBeta(a, b, x);
     let xEven = 1 - rxb;
     let gEven = b * x * rxb;
     cdf = pSum * xOdd + sign * Math.exp(logQ) * xEven;

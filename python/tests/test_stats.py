@@ -323,6 +323,20 @@ def test_required_n_paired_returns_inf_for_zero_delta():
     assert required_n_paired(8, 0) == math.inf
 
 
+def test_required_n_required_n_paired_and_needed_are_exact_at_millions_of_runs():
+    # The JS binding was one off on each of these; Python matched the exact answer.
+    assert required_n(1, 0.0031293263670743973) == 1603006
+    assert required_n(1, 0.002406579227202222) == 2710419
+    assert required_n(1, 0.0006020988607437198) == 43301307
+    assert required_n(1, 0.0004934995186935081) == 64455970
+    assert required_n(1, 0.00043318213387067334) == 83655701
+    assert required_n_paired(1, 0.0008603777463324598) == 10602991
+    assert required_n_paired(6.2405075662553875, 0.007377923430113166) == 5615370
+    v = verdict([0, 0], [1, 0], 0.0003149497482671578, paired=True)
+    assert v is not None
+    assert v.needed == 77453966
+
+
 def test_required_n_and_required_n_paired_answer_at_extreme_spread_to_target_ratios():
     # Regression: Python divided by zero on subnormal spreads, and JS returned
     # Infinity past a ratio of about 1e154, where these are the answers.
@@ -387,6 +401,13 @@ def test_t_critical_matches_scipy_at_integer_fractional_and_large_df():
     assert t_critical(12) == pytest.approx(2.1788128296672284, abs=1e-9)
     assert t_critical(100) == pytest.approx(1.983971518523552, abs=1e-9)
     assert t_critical(1000) == pytest.approx(1.9623390808264078, abs=1e-9)
+
+
+def test_t_critical_holds_scipy_to_1e_15_past_df_1e5():
+    assert t_critical(3206010) == pytest.approx(1.9599647244853784, abs=1e-15)
+    assert t_critical(1e8) == pytest.approx(1.9599640082627663, abs=1e-15)
+    assert t_critical(1e12) == pytest.approx(1.9599639845424262, abs=1e-15)
+    assert t_critical(1e20) == pytest.approx(1.9599639845400538, abs=1e-15)
 
 
 def test_t_critical_returns_0_for_df_le_0():

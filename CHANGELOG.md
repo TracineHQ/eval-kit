@@ -104,6 +104,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   drifts by an ulp with n, so the two means differed by about 1e-17. Both bindings now take the
   mean as the first score plus the mean of the deviations from it, so a constant arm's mean is
   that score exactly, and these give t 0, p 1 and an effect of 0.
+- From about 1.6 million runs per arm, JS `requiredN`, `requiredNPaired` and the `needed` from
+  `verdict()` and `compare` could come out one off from Python and from the exact answer. JS
+  power drifted by up to 2e-9 at df 1e8: `tCritical` bisected on a p-value that loses about
+  df * eps there, and the noncentral t rounded `(1 - x)^b` and took a continued fraction that
+  drifts at large df. Past df 1e5 `tCritical` now sums the t quantile's expansion in 1/df, and
+  the noncentral t works in log space with the direct fraction, so power holds scipy within
+  1e-12 through df 1e9 and the n matches. The same change fixes JS `tCritical` itself at huge
+  df, which was off by 4e-5 at df 1e12 and 0.16 at df 1e20; it now holds scipy within 1e-15
+  past df 1e5.
 - At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
   `power` said the target was too small for the spread, where the answer is 2. Python crashed
   with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.

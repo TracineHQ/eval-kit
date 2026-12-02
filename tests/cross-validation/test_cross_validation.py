@@ -284,6 +284,15 @@ def test_welch_returns_null_for_undersized_groups():
         (16, 0.25, 64299),  # z seed overshoots, so the search steps down
         (0.03, 0.01, None),
         (6.491892124788057, 0.028290668449373238, 826596),  # the bisection raises lo
+        # Millions of runs: JS power drifted by up to 2e-9 at df 1e8, one off.
+        (1, 0.0031293263670743973, 1603006),
+        (1, 0.002406579227202222, 2710419),
+        (1, 0.0006020988607437198, 43301307),
+        (1, 0.0004934995186935081, 64455970),
+        (1, 0.00048578976816799485, 66518108),
+        (1, 0.00043318213387067334, 83655701),
+        (1, 0.0004122125925037545, 92383435),
+        (1, 0.00040778829023173325, 94398939),
         # Extreme spread-to-target ratios: JS returned Infinity, Python divided by zero.
         (2e-300, 1e10, 2),
         (1e-160, 1, 2),
@@ -442,6 +451,10 @@ def test_paired_returns_null_for_mismatched_or_undersized_input():
         (10, 0.3, None),
         (5e-324, 5e-324, 10),
         (1e-320, 1, 2),
+        # Millions of items: JS was one off.
+        (1, 0.0008603777463324598, 10602991),
+        (6.2405075662553875, 0.007377923430113166, 5615370),
+        (1, 0.00028149365199168943, 99053405),
     ],
 )
 def test_required_n_paired_parity(sd_diff, delta, expected):
@@ -535,6 +548,14 @@ def test_t_critical_parity(df):
     scipy_exact = sp.t.ppf(0.975, df)
     assert t_critical(df) == pytest.approx(scipy_exact, abs=EXACT)
     assert run_js("tCritical", df) == pytest.approx(scipy_exact, abs=EXACT)
+
+
+@pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
+def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
+    """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
+    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 4e-5
+    at df 1e12 and 0.16 at df 1e20."""
+    assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 
 def test_t_critical_nonpositive_df_returns_zero():

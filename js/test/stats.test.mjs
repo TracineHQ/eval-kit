@@ -303,6 +303,20 @@ test('requiredNPaired() returns Infinity for zero delta', () => {
   assert.equal(requiredNPaired(8, 0), Infinity);
 });
 
+test('requiredN(), requiredNPaired() and verdict().needed are exact at millions of runs', () => {
+  // Regression: from about 1.6e6 runs JS power drifted by up to 2e-9 at df 1e8,
+  // so these came out one off from Python and from the exact answer.
+  assert.equal(requiredN(1, 0.0031293263670743973), 1603006);
+  assert.equal(requiredN(1, 0.002406579227202222), 2710419);
+  assert.equal(requiredN(1, 0.0006020988607437198), 43301307);
+  assert.equal(requiredN(1, 0.0004934995186935081), 64455970);
+  assert.equal(requiredN(1, 0.00043318213387067334), 83655701);
+  assert.equal(requiredNPaired(1, 0.0008603777463324598), 10602991);
+  assert.equal(requiredNPaired(6.2405075662553875, 0.007377923430113166), 5615370);
+  const v = verdict([0, 0], [1, 0], { target: 0.0003149497482671578, paired: true });
+  assert.equal(v.needed, 77453966);
+});
+
 test('requiredN() and requiredNPaired() answer at extreme spread-to-target ratios', () => {
   // Regression: JS returned Infinity (the CLI said the target was too small for
   // the spread) and Python divided by zero, where these are the answers.
@@ -364,6 +378,15 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
   assert.ok(Math.abs(tCritical(12) - 2.1788128296672284) < 1e-9);
   assert.ok(Math.abs(tCritical(100) - 1.983971518523552) < 1e-9);
   assert.ok(Math.abs(tCritical(1000) - 1.9623390808264078) < 1e-9);
+});
+
+test('tCritical() holds scipy to 1e-15 past df 1e5', () => {
+  // Regression: bisection on pValue, which loses about df * eps, was off by
+  // 4e-5 at df 1e12 and 0.16 at df 1e20.
+  assert.ok(Math.abs(tCritical(3206010) - 1.9599647244853784) < 1e-15);
+  assert.ok(Math.abs(tCritical(1e8) - 1.9599640082627663) < 1e-15);
+  assert.ok(Math.abs(tCritical(1e12) - 1.9599639845424262) < 1e-15);
+  assert.ok(Math.abs(tCritical(1e20) - 1.9599639845400538) < 1e-15);
 });
 
 test('tCritical() returns 0 for df <= 0', () => {
