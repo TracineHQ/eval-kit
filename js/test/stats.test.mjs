@@ -132,11 +132,21 @@ test('welchTTest() returns near-zero t when groups have identical distribution',
 
 test('welchTTest() with two constant arms and different means', () => {
   const r = welchTTest([50, 50, 50], [60, 60, 60]);
-  // t is Infinity whatever the sign of diff (-10 here); se === 0 is the check.
-  assert.equal(r.t, Infinity);
+  // t takes the sign of diff, -10 here, as scipy's does; se === 0 is the check.
+  assert.equal(r.t, -Infinity);
   assert.equal(r.df, 4);
   assert.equal(r.se, 0);
   assert.equal(r.glassD, 99);
+});
+
+test('welchTTest() reads two arms at the same constant decimal as identical', () => {
+  // Regression: a sum / n mean drifts by an ulp with n, so these gave t
+  // Infinity, p 0 and glassD 99 instead of no difference at all.
+  for (const [c, na, nb] of [[0.1, 10, 3], [0.95, 10, 7], [0.9, 10, 3], [1e-12, 17, 50]]) {
+    const r = welchTTest(Array(na).fill(c), Array(nb).fill(c));
+    assert.deepEqual([r.t, r.p, r.glassD, r.diff], [0, 1, 0, 0], `${c} x${na} vs x${nb}`);
+  }
+  assert.equal(stats(Array(10).fill(0.1)).mean, 0.1);
 });
 
 test('welchTTest() pins t, df and p at unequal variances', () => {
@@ -259,6 +269,11 @@ test("pairedTTest() returns the sentinel when the differences' spread rounds to 
     const r = pairedTTest(a, b);
     assert.deepEqual([r.dz, r.sdDiff, r.se, r.p], [99, 0, 0, 0], JSON.stringify([a, b]));
   }
+});
+
+test('pairedTTest() gives t the sign of diff when every difference is the same', () => {
+  assert.equal(pairedTTest([5, 6, 7], [4, 5, 6]).t, Infinity);
+  assert.equal(pairedTTest([4, 5, 6], [5, 6, 7]).t, -Infinity);
 });
 
 test('pairedTTest() returns dz=0 and p=1 when arms are identical', () => {

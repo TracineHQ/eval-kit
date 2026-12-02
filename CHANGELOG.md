@@ -45,6 +45,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The package READMEs, which are the npm and PyPI pages, lead with the registry installs
   (`npm install @tracinehq/eval-kit`, `pip install tracine-eval-kit`) and the `npx` and `uvx`
   one-liners. The clone route moves under "From source".
+- With no spread in either arm, `welchTTest` and `pairedTTest` give `t` the sign of `diff`, as
+  scipy does. It was positive Infinity even when the variant scored lower. Check `se === 0`
+  first, as before.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
@@ -96,6 +99,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   sentinel, and `verdict()` and `compare` give `cant_tell`, reason `zero_spread`.
 - The Python `verdict()` and `compare` crashed with ZeroDivisionError on independent runs whose
   spreads are more than about 1e154 apart. They now size `needed` as JS does.
+- Two arms holding the same constant decimal score, such as ten runs at 0.1 against three, read
+  as a significant difference: t Infinity, p 0, glassD 99. Summing the scores and dividing by n
+  drifts by an ulp with n, so the two means differed by about 1e-17. Both bindings now take the
+  mean as the first score plus the mean of the deviations from it, so a constant arm's mean is
+  that score exactly, and these give t 0, p 1 and an effect of 0.
 - At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
   `power` said the target was too small for the spread, where the answer is 2. Python crashed
   with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.

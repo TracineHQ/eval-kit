@@ -142,12 +142,13 @@ def test_cli_prints_huge_values_without_a_traceback(tmp_path):
         r = both(["power", "--std", value, "--target", value])
         assert (r.returncode, r.stdout, r.stderr) == (0, expected, "")
 
-    # glassD past 1e21: a tiny baseline spread under a huge shift.
+    # glassD past 1e21: a tiny baseline spread under a huge shift. The variant
+    # mean is exactly 990000000000000.125, the mean of the stored doubles.
     base = _raw(tmp_path, "b.json", b"[0, 5e-7, 1e-6]")
     var = _raw(tmp_path, "v.json", b"[990000000000000, 990000000000000.1, 990000000000000.2]")
     r = both(compare(base, var))
     assert r.returncode == 0
-    assert "  glassD    1.98e+21\n" in r.stdout, r.stdout
+    assert "  glassD    1.9800000000000003e+21\n" in r.stdout, r.stdout
 
 
 def test_cli_long_integers_get_the_shape_error(tmp_path):

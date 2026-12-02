@@ -317,7 +317,12 @@ function smallestN(guess, test) {
 export function stats(values) {
   const n = values.length;
   if (n === 0 || !values.every(Number.isFinite)) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / n;
+  // Sum deviations from the first value: a constant array's mean is then that
+  // value exactly, whatever n. A plain sum / n drifts by an ulp with n, so two
+  // arms at the same 0.1 would differ by 1e-17 and read as significant.
+  const v0 = values[0];
+  const offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  const mean = v0 + offset;
   let min = values[0], max = values[0];
   for (let i = 1; i < n; i++) {
     if (values[i] < min) min = values[i];
@@ -326,7 +331,7 @@ export function stats(values) {
   // Identical values have zero spread, up to floating-point dust (0.1 + 0.2
   // vs 0.3); don't let rounding say otherwise.
   const flat = max - min <= 8 * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max));
-  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1) : 0;
+  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - v0 - offset) ** 2, 0) / (n - 1) : 0;
   const std = Math.sqrt(variance);
   const cv = mean !== 0 ? (std / Math.abs(mean)) * 100 : 0;
   const se = n > 1 ? std / Math.sqrt(n) : 0;
@@ -381,7 +386,7 @@ export function welchTTest(a, b) {
 
   if (se === 0) {
     return {
-      t: diff === 0 ? 0 : Infinity,
+      t: diff === 0 ? 0 : Math.sign(diff) * Infinity,
       df: sA.n + sB.n - 2, // nominal; Welch df is undefined at zero variance
       p: diff === 0 ? 1 : 0,
       diff,
@@ -443,7 +448,7 @@ export function pairedTTest(a, b) {
   for (let i = 0; i < a.length; i++) scale = Math.max(scale, Math.abs(a[i]), Math.abs(b[i]));
   if (d.std === 0 || d.range <= 8 * Number.EPSILON * scale) {
     return {
-      t: diff === 0 ? 0 : Infinity,
+      t: diff === 0 ? 0 : Math.sign(diff) * Infinity,
       df,
       p: diff === 0 ? 1 : 0,
       diff,

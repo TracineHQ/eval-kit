@@ -143,11 +143,21 @@ def test_welch_t_test_returns_near_zero_t_when_groups_have_identical_distributio
 def test_welch_t_test_with_two_constant_arms_and_different_means():
     r = welch_t_test([50, 50, 50], [60, 60, 60])
     assert r is not None
-    # t is inf whatever the sign of diff (-10 here); se == 0 is the check.
-    assert r.t == math.inf
+    # t takes the sign of diff, -10 here, as scipy's does; se == 0 is the check.
+    assert r.t == -math.inf
     assert r.df == 4
     assert r.se == 0
     assert r.glass_d == 99
+
+
+def test_welch_t_test_reads_two_arms_at_the_same_constant_decimal_as_identical():
+    # Regression: a plain mean drifts by an ulp with n, so these gave t inf,
+    # p 0 and glass_d 99 instead of no difference at all.
+    for c, na, nb in [(0.1, 10, 3), (0.95, 10, 7), (0.9, 10, 3), (1e-12, 17, 50)]:
+        r = welch_t_test([c] * na, [c] * nb)
+        assert r is not None
+        assert (r.t, r.p, r.glass_d, r.diff) == (0, 1, 0, 0), (c, na, nb)
+    assert descriptive_stats([0.1] * 10).mean == 0.1
 
 
 def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():
@@ -277,6 +287,11 @@ def test_paired_t_test_returns_the_sentinel_when_the_differences_spread_rounds_t
         r = paired_t_test(a, b)
         assert r is not None
         assert (r.dz, r.sd_diff, r.se, r.p) == (99, 0, 0, 0), (a, b)
+
+
+def test_paired_t_test_gives_t_the_sign_of_diff_when_every_difference_is_the_same():
+    assert paired_t_test([5, 6, 7], [4, 5, 6]).t == math.inf
+    assert paired_t_test([4, 5, 6], [5, 6, 7]).t == -math.inf
 
 
 def test_paired_t_test_returns_dz_0_and_p_1_when_arms_are_identical():

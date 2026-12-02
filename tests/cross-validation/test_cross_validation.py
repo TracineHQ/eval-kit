@@ -230,6 +230,30 @@ def test_welch_identical_distributions_parity():
     assert py.p == 1
 
 
+@pytest.mark.parametrize(
+    "value,n_a,n_b", [(0.1, 10, 3), (0.95, 10, 7), (0.9, 10, 3), (0.1, 2, 8), (1e-12, 17, 50), (85.3, 30, 7)]
+)
+def test_welch_same_constant_decimal_in_both_arms_is_no_difference(value, n_a, n_b):
+    """Two arms holding the same constant decimal score have no difference:
+    t 0, p 1, glassD 0, diff 0, in both bindings. A sum / n mean drifts by an
+    ulp with n, which made these t Infinity, p 0 and glassD 99, and split the
+    bindings when only one drifted."""
+    js = run_js("welchTTest", [value] * n_a, [value] * n_b)
+    py = welch_t_test([value] * n_a, [value] * n_b)
+    assert (js["t"], js["p"], js["glassD"], js["diff"]) == (0, 1, 0, 0)
+    assert (py.t, py.p, py.glass_d, py.diff) == (0, 1, 0, 0)
+
+
+@pytest.mark.parametrize("fn", ["welchTTest", "pairedTTest"])
+def test_zero_spread_t_takes_the_sign_of_diff_in_both(fn):
+    """With no spread, t is infinite with the sign of diff, as scipy's is.
+    It was +Infinity even when the baseline was lower."""
+    base, var = ([50, 50, 50], [60, 60, 60]) if fn == "welchTTest" else ([4, 5, 6], [5, 6, 7])
+    py_fn = welch_t_test if fn == "welchTTest" else paired_t_test
+    assert run_js(fn, base, var)["t"] == py_fn(base, var).t == -math.inf
+    assert run_js(fn, var, base)["t"] == py_fn(var, base).t == math.inf
+
+
 def test_welch_returns_null_for_undersized_groups():
     """Both bindings return null/None when either group has fewer than 2."""
     assert run_js("welchTTest", [1], [1, 2, 3]) is None

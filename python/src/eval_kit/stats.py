@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import ceil, hypot, inf, isfinite, sqrt
+from math import ceil, copysign, hypot, inf, isfinite, sqrt
 from typing import Literal
 
 import numpy as np
@@ -134,12 +134,16 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
     arr = np.asarray(values, dtype=float)
     if not np.isfinite(arr).all():
         return None
-    mean = float(arr.mean())
+    # Sum deviations from the first value: a constant array's mean is then that
+    # value exactly, whatever n. A plain mean drifts by an ulp with n, so two
+    # arms at the same 0.1 would differ by 1e-17 and read as significant.
+    dev = arr - arr[0]
+    mean = float(arr[0]) + float(dev.mean())
     # Identical values have zero spread, up to floating-point dust (0.1 + 0.2
     # vs 0.3); don't let rounding say otherwise.
     lo, hi = float(arr.min()), float(arr.max())
     flat = hi - lo <= 8 * np.finfo(float).eps * max(abs(lo), abs(hi))
-    std = float(arr.std(ddof=1)) if n > 1 and not flat else 0.0
+    std = float(dev.std(ddof=1)) if n > 1 and not flat else 0.0
     cv = (std / abs(mean)) * 100 if mean != 0 else 0.0
     se = std / sqrt(n) if n > 1 else 0.0
     t = t_critical(n - 1) if n > 1 else 0.0
@@ -173,9 +177,12 @@ def approx_p_value(abs_t: float, df: float) -> float:
 def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     """Welch's t-test (unequal variance, two-sample).
 
-    Uses scipy.stats.ttest_ind(equal_var=False) for t and p. Effect size
-    is Glass's delta (baseline std as denominator), consistent with the
-    unequal-variance assumption.
+    t is diff / se at the Welch-Satterthwaite df, and p comes from scipy's
+    t distribution; the cross-validation suite holds both to
+    scipy.stats.ttest_ind(equal_var=False). Effect size is Glass's delta
+    (baseline std as denominator), consistent with the unequal-variance
+    assumption. With no spread in either group, t is 0 when the means match
+    and infinite with the sign of diff otherwise.
 
     Glass's delta sentinel when baseline std is 0: 99 (not inf) so the
     result is JSON-serializable. 0 when both groups are identical.
@@ -205,7 +212,7 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     # Zero-variance short circuit -- scipy returns nan for t and p here.
     if se == 0:
         return WelchResult(
-            t=0.0 if diff == 0 else inf,
+            t=0.0 if diff == 0 else copysign(inf, diff),
             df=sa.n + sb.n - 2,
             p=1.0 if diff == 0 else 0.0,
             diff=diff,
@@ -262,7 +269,7 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
     scale = max(max(abs(x) for x in a), max(abs(y) for y in b))
     if d.std == 0 or d.range <= 8 * np.finfo(float).eps * scale:
         return PairedResult(
-            t=0.0 if d.mean == 0 else inf,
+            t=0.0 if d.mean == 0 else copysign(inf, d.mean),
             df=df,
             p=1.0 if d.mean == 0 else 0.0,
             diff=d.mean,
