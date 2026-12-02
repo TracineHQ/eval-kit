@@ -6,12 +6,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Upgrading from 0.2.0: some input that 0.2.0 scored now exits 2 with a one-line reason on stderr.
-`compare` without `--gate` always exited 0, so a CI step that runs it can now fail. These entries
-are marked **Breaking** below: all-0/1 scores, an item id repeated in one file, a lone `power`
-pilot keyed by item id, a value flag given twice, `--std` or `--sd-diff` on `compare`, `--gate`
-on `power`, more than one spread source on `power`, and an empty `--baseline` or `--variant` on
-`power`.
+Upgrading from 0.2.0: 0.3.0 needs Python 3.12, numpy 1.26 and scipy 1.13 or later for the Python
+package, and Node 22 or later for the CLI and JS library. Some input that 0.2.0 scored now exits 2
+with a one-line reason on stderr. `compare` without `--gate` always exited 0, so a CI step that
+runs it can now fail. These entries are marked **Breaking** below: the new minimum versions,
+all-0/1 scores, an item id repeated in one file, a lone `power` pilot keyed by item id, a value
+flag given twice, `--std` or `--sd-diff` on `compare`, `--gate` on `power`, more than one spread
+source on `power`, and an empty `--baseline` or `--variant` on `power`.
 
 ### Added
 - Python 3.14 in the supported versions. CI now runs it, Node 26, and the cross-validation
@@ -46,9 +47,10 @@ on `power`, more than one spread source on `power`, and an empty `--baseline` or
   could not load it and every run exited 1.
 
 ### Changed
-- The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first
-  numpy release with Python 3.12 wheels. Python 3.10 and 3.11 are no longer supported.
-- The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
+- **Breaking:** The Python package requires Python 3.12 or later, and numpy 1.26 or later, the
+  first numpy release with Python 3.12 wheels. Python 3.10 and 3.11 are no longer supported.
+- **Breaking:** The CLI and JS library require Node 22 or later. Node 20 reached end of life on
+  2026-04-30.
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
 - **Breaking:** `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The
@@ -78,9 +80,9 @@ on `power`, more than one spread source on `power`, and an empty `--baseline` or
   `improved` or `no_change`, and says averaging repeats evens out call-to-call skew only.
 
 ### Fixed
-- The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
-  scipy 1.13 and later, and from the JS binding, by more than the 1e-9 the bindings are held
-  to: 4e-8 at df 0.5, 4e-9 at df 1.5. The 95% CI bounds at small n carried the gap. It now
+- **Breaking:** The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df
+  differs from scipy 1.13 and later, and from the JS binding, by more than the 1e-9 the bindings
+  are held to: 4e-8 at df 0.5, 4e-9 at df 1.5. The 95% CI bounds at small n carried the gap. It now
   requires `scipy>=1.13`, and CI runs the unit and cross-validation suites at the lowest
   allowed numpy and scipy.
 - **Breaking:** A score file that repeats an item id kept only its last score, silently. Both
