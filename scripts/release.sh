@@ -61,6 +61,14 @@ http_get() {
 }
 auth_error() { [[ $1 == *E401* || $1 == *ENEEDAUTH* || $1 == *'npm login'* ]]; }
 tag_on_origin() { [[ -n $(git -C "$repo" ls-remote --tags origin "refs/tags/v$version") ]]; }
+# npm trust list --json prints one object per config, not an array (an array is read too).
+# Count only the config release.yml's npm-stage job can use: this repo's release.yml,
+# environment npm, with stage publish (createStagedPackage).
+stage_trust_count() {
+  printf '%s' "$1" | jq -s --arg repo "$SLUG" '[.[] | if type == "array" then .[] else . end
+    | select(.type == "github" and .repository == $repo and .file == "release.yml" and .environment == "npm"
+      and ((.permissions // []) | index("createStagedPackage") != null))] | length'
+}
 
 preflight() {
   local cmd dirty main ci ci_status ci_url latest latest_tag
@@ -225,16 +233,20 @@ trust_step() {
     if auth_error "$out"; then wait_step trust 'npm login, then re-run'; fi
     fail_step trust "npm trust list failed: $out"
   }
-  count=$(printf '%s' "$out" | jq 'if type == "array" then length elif type == "object" then ([.[] | arrays | length] | add // 0) else 0 end') || fail_step trust 'npm trust list returned invalid JSON'
-  if (( count > 0 )); then step trust 'done' "npm trust: $count configuration(s)"; return; fi
+  count=$(stage_trust_count "$out") || fail_step trust 'npm trust list returned invalid JSON'
+  if (( count > 0 )); then step trust 'done' 'npm trust: release.yml, environment npm, stage publish'; return; fi
+  # The registry allows one trust config per package, so a different one has to go first.
+  if [[ -n ${out//[[:space:]]/} ]]; then
+    wait_step trust "the npm trust config is not release.yml, environment npm, with stage publish: npm trust list $NPM_PKG for its id, npm trust revoke $NPM_PKG --id <id>, then ${command[*]}"
+  fi
   if (( ! dry )) && [[ -t 0 ]]; then
     printf 'Run it now? [y/N] ' >&2
     read -r answer || answer=
     if [[ $answer == y || $answer == Y ]]; then
       if "${command[@]}" >&2; then
         out=$(npm trust list "$NPM_PKG" --json 2>&1) || wait_step trust 'npm login, then re-run'
-        count=$(printf '%s' "$out" | jq 'if type == "array" then length elif type == "object" then ([.[] | arrays | length] | add // 0) else 0 end')
-        if (( count > 0 )); then step trust 'done' "npm trust: $count configuration(s)"; return; fi
+        count=$(stage_trust_count "$out") || fail_step trust 'npm trust list returned invalid JSON'
+        if (( count > 0 )); then step trust 'done' 'npm trust: release.yml, environment npm, stage publish'; return; fi
       fi
     fi
   fi
