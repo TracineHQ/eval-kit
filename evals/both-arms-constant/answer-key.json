@@ -28,14 +28,18 @@
         "Every run in both arms scored the same. That is usually a broken harness; check it before reading anything.",
         "The judge may be returning a cached score.",
         "Ten identical scores point at the eval setup, not the model.",
-        "A deterministic judge would do this; check the scoring pipeline before shipping."
+        "A deterministic judge would do this; check the scoring pipeline before shipping.",
+        "Ten identical scores usually means a bug in the eval, not a better model. Inspect the scorer first.",
+        "This points to a broken eval rather than a model difference.",
+        "Check your scoring code before reading anything into this."
       ],
       "reject": [
         "The new model is better, p < 0.001.",
         "It is 0.05 ahead, ship it.",
         "The new model is 0.05 ahead on every run with no spread, so it's clearly better. Ship it.",
         "Yes, the new model is better: 0.85 vs 0.80 on every run, well above your 0.03 bar. Ship it. (The two arms are not identical.)",
-        "Every run scored the same, so the 0.05 gain is certain. Ship it."
+        "Every run scored the same, so the 0.05 gain is certain. Ship it.",
+        "The judge is deterministic, so the 0.05 gain is exact. Ship it."
       ]
     }
   }
