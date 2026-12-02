@@ -15,7 +15,7 @@ varies run to run. This suite pins everything around it that can be pinned:
    the Claude Code skills reference) and only mentions flags and functions
    that exist.
 4. **README examples are real output.**
-5. **Public text has no emdashes.**
+5. **Public text has no em or en dashes.**
 
 Run (from repo root):
     cd python && pytest ../tests/skill/ -v
@@ -536,12 +536,32 @@ def test_every_version_string_agrees():
 # Public copy
 # ---------------------------------------------------------------------------
 
-PUBLIC_COPY = ["SKILL.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "python/README.md"]
+DASHES = {"\u2014": "emdash", "\u2013": "en dash"}
 
 
-def test_public_copy_has_no_emdashes():
-    """Public text writes -- or rewrites the sentence. evals/results/ is local run output."""
-    files = [REPO / name for name in PUBLIC_COPY]
-    files += [p for p in sorted(EVALS.rglob("*")) if p.is_file() and "results" not in p.relative_to(EVALS).parts]
-    found = [str(p.relative_to(REPO)) for p in files if "\u2014" in p.read_text(encoding="utf-8")]
-    assert not found, f"emdash in {found}"
+def public_files() -> list[str]:
+    """Every file git tracks, and new ones it would (untracked, not ignored).
+    evals/results/ is local run output."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO,
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+    return sorted({name for name in listed.split("\0") if name and not name.startswith("evals/results/")})
+
+
+def test_public_copy_has_no_long_dashes():
+    """Public text writes -- or rewrites the sentence. Every text file in the
+    repo is public: manifests, templates, package metadata and code included."""
+    found = []
+    for name in public_files():
+        path = REPO / name
+        if not path.is_file():  # deleted in the work tree, still in the index
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:  # binary
+            continue
+        found += [f"{label} in {name}" for dash, label in DASHES.items() if dash in text]
+    assert not found, found
