@@ -52,7 +52,7 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is on $GITHUB_SHA, which is not on main ($state): tag a commit on main"
             exit 1
           fi
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count) || {
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=1" --jq .total_count) || {
             echo "::error::cannot read ci.yml runs for $GITHUB_SHA"
             exit 1
           }
