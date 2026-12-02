@@ -265,6 +265,28 @@ def test_lower_is_better_case_discriminates(tmp_path):
         assert result[field] == value
 
 
+def test_repeats_case_discriminates(tmp_path):
+    """Keying each call as its own item must give a different answer than
+    averaging each item's calls, in both CLIs. The config moves some items and
+    not others, so one item's calls move together, and the per-call design
+    reads k times the items as independent."""
+    key = answer_key("repeats-averaged-per-item")
+    per_call = {
+        arm: {f"{item}_{i}": c for item, calls in key["calls"][arm].items() for i, c in enumerate(calls, 1)}
+        for arm in ("baseline", "variant")
+    }
+    wrong = key["per_call_expect"]
+    assert (wrong["verdict"], wrong["reason"]) != (key["expect"]["verdict"], key["expect"]["reason"])
+    for cli in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"]):
+        right = json.loads(run_cli(cli, key, tmp_path, "--json").stdout)
+        result = json.loads(run_cli(cli, {**key, **per_call}, tmp_path, "--json").stdout)
+        assert result["nBaseline"] == 3 * right["nBaseline"]
+        for field, value in key["expect"].items():
+            assert right[field] == value, f"{cli[0]} averaged: {field} is {right[field]}"
+        for field, value in wrong.items():
+            assert result[field] == value, f"{cli[0]} per call: {field} is {result[field]}"
+
+
 @pytest.mark.parametrize("case", NUMERIC)
 def test_llm_rubric_numbers_match_the_answer_key(case, tmp_path):
     """Rubrics that quote the answer must quote the CLI's answer: the prompt's
