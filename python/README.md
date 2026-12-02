@@ -2,6 +2,8 @@
 
 Did the eval get better, or is that noise? The Python binding.
 
+Beta. The API may still change before 1.0.
+
 Uses `scipy.stats` as the trusted math layer. Same functions as the
 [JS binding](https://github.com/TracineHQ/eval-kit/tree/main/js), in snake_case. The CLI prints
 the same output as the JS one.

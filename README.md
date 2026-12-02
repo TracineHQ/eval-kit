@@ -46,7 +46,7 @@ node js/cli.mjs --help
 
 For the library alone, `js/lib/stats.mjs` is self-contained: copy it into your project.
 
-**Python (not on PyPI):** `cd python && pip install -e .` from the clone. Same functions in
+**Python:** `cd python && pip install -e .` from the clone. Same functions in
 snake_case, and an `eval-kit` command.
 
 ## Two designs, two tests

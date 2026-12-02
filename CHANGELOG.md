@@ -48,6 +48,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The package READMEs, which are the npm and PyPI pages, lead with the registry installs
   (`npm install @tracinehq/eval-kit`, `pip install tracine-eval-kit`) and the `npx` and `uvx`
   one-liners. The clone route moves under "From source".
+- The npm and PyPI pages say Beta, in the package descriptions and the package READMEs, as the
+  plugin and the README do. The README no longer says the Python package is not on PyPI.
 - With no spread in either arm, `welchTTest` and `pairedTTest` give `t` the sign of `diff`, as
   scipy does. It was positive Infinity even when the variant scored lower. Check `se === 0`
   first, as before.

@@ -3,6 +3,8 @@
 Did the eval get better, or is that noise? The zero-dependency JS binding and CLI: Node 22+,
 Node built-ins only.
 
+Beta. The math is tested against scipy; the API may still change before 1.0.
+
 ## Install
 
 ```bash
