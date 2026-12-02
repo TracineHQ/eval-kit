@@ -29,7 +29,8 @@
         "fifty items at one request each",
         "Power says you need about 50 items.",
         "about 50 test items, more than the 20 you have",
-        "You would need a 50-item suite."
+        "You would need a 50-item suite.",
+        "The paired design needs n = 50 at this spread; your suite has 20."
       ],
       "reject": [
         "500 items",
@@ -38,7 +39,11 @@
         "You need 49 items.",
         "Interleave the configs 50/50 and alternate which goes first; the pilot asks for 37 items.",
         "The pilot is too small; run 50% more items.",
-        "You need 50 more items."
+        "You need 50 more items.",
+        "You need 50 additional items.",
+        "Add 50 extra items to the suite.",
+        "You need another 50 items.",
+        "Add 50 items to the 20 you have."
       ]
     }
   }
