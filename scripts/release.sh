@@ -24,6 +24,7 @@ version=$1
 repo=$(git rev-parse --show-toplevel)
 http_dir=$(mktemp -d)
 wt=''
+cur=''
 branch_created=0
 pushed=0
 cleanup() {
@@ -68,7 +69,7 @@ preflight() {
   done
   dirty=$(git -C "$repo" status --porcelain)
   if [[ -n $dirty ]]; then
-    fail_step preflight "working tree is not clean: $(printf '%s\n' "$dirty" | head -n 1 | cut -c4-)"
+    fail_step preflight "working tree is not clean: $(printf '%s\n' "$dirty" | head -n 1 | command cut -c4-)"
   fi
   main=$(git -C "$repo" ls-remote origin refs/heads/main | awk '{print $1}')
   head=$(git -C "$repo" rev-parse HEAD)
@@ -131,7 +132,7 @@ setup() {
   step setup 'done' 'npm scope tracinehq, environments pypi and npm'
 }
 
-cut() {
+cut_step() {
   local prs pr state number url body_file output file
   if [[ $cur == "$version" ]]; then step cut 'done' "main carries $version"; return; fi
   prs=$(gh pr list -R "$SLUG" --state all --search "\"Cut $version release\" in:title" --json number,title,state,url) || fail_step cut 'cannot read release PRs'
@@ -195,7 +196,7 @@ merge() {
   wait_step merge "merge $pr_url after CI, then git pull --ff-only and re-run"
 }
 
-trust() {
+trust_step() {
   local out count command=(npm trust github "$NPM_PKG" --repo "$SLUG" --file release.yml --env npm --allow-stage-publish)
   if tag_on_origin; then step trust skip "tag v$version is already on origin"; return; fi
   http_get npm_package 'https://registry.npmjs.org/@tracinehq%2feval-kit' || fail_step trust 'cannot read npm package'
@@ -338,9 +339,9 @@ marketplace() {
 
 preflight
 setup
-cut
+cut_step
 merge
-trust
+trust_step
 tag
 publish
 npm_step
