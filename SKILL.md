@@ -143,10 +143,12 @@ Lead with the verdict (with a constant arm, its warning first), then fill in thi
 CLI output, one per comparison. Do not round p past what the CLI prints, and do not add
 statistics it did not print.
 
-    <VERDICT> at a <target> <unit> target (<higher or lower> is better), set before the run.
+    <VERDICT> at a <target> <unit> target (<higher or lower> is better), <set before the run, or say when it was set>.
     Shift <variant minus baseline> <unit> (<direction in words>), 95% CI [<lo>, <hi>], p <p>, <glassD or dz> <effect>.
     <Welch: n runs per arm> or <paired: n items, k calls per item averaged>.
+    <improved or regressed, when the CLI says so: the estimate is below the target, but the 95% CI reaches it.>
     <cant_tell: the n the CLI gives, as a fresh run.>
+    <zero_spread: no CI, p, or effect on the Shift line; say to check the harness before anything else.>
     <More than one comparison: k and the bar, 0.05 / k.>
 
 A result without n is not reproducible, and n is what tells the next person whether to believe a

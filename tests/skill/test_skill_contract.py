@@ -415,6 +415,29 @@ def test_skill_mentions_only_flags_the_cli_has():
         assert flag in help_text, f"SKILL.md mentions {flag}, the CLI has no such flag"
 
 
+def report_template() -> list[str]:
+    _, body = split_frontmatter(SKILL)
+    section = body.split("## Reporting", 1)[1].split("\n## ", 1)[0]
+    return [line.strip() for line in section.splitlines() if line.startswith("    ")]
+
+
+def test_report_template_fits_every_verdict():
+    """The block is filled in for every comparison, so no line may be false for
+    some verdict. The target is not always set before the run (asks-for-target
+    proposes one). zero_spread has no CI, p, or effect (the CLI prints
+    undefined). Step 4 asks improved and regressed to say when the estimate is
+    below the target."""
+    lines = report_template()
+    assert lines[0].endswith("<set before the run, or say when it was set>."), lines[0]
+    zero = [line for line in lines if line.startswith("<zero_spread:")]
+    assert len(zero) == 1, "no zero_spread line"
+    for word in ("CI", "p,", "effect", "harness"):
+        assert word in zero[0], f"zero_spread line misses {word!r}"
+    below = [line for line in lines if line.startswith("<improved or regressed")]
+    assert len(below) == 1, "no line for the estimate below the target"
+    assert "estimate is below the target" in below[0]
+
+
 def test_skill_names_only_exported_functions():
     _, body = split_frontmatter(SKILL)
     section = body.split("## Using the library directly", 1)[1]
