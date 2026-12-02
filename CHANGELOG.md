@@ -166,6 +166,9 @@ on `power`, and more than one spread source on `power`.
 - The README's `power` bullet now says its n is for detection. A run gated with `--gate` needs
   the larger resolving n that `compare` reports (`needed` in `--json`): at the `power` n an
   unchanged build still comes back `cant_tell`, exit 3, about a third of the time.
+- The README's claim that both CLIs print the same text, errors and exit codes now names the
+  one exception: Python cannot start when stdin is a directory and exits 1, where the JS CLI
+  exits 2 (or runs, when no arm reads stdin).
 
 ## [0.2.0] - 2026-10-15
 
