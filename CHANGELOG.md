@@ -128,13 +128,13 @@ on `power`, and more than one spread source on `power`.
   that score exactly, and these give t 0, p 1 and an effect of 0.
 - From about 1.6 million runs per arm, JS `requiredN`, `requiredNPaired` and the `needed` from
   `verdict()` and `compare` could come out one off from Python and from the exact answer. JS
-  power drifted by up to 2e-9 at df 1e8: `tCritical` bisected on a p-value that loses about
+  power drifted by up to 4e-9 near df 1e8: `tCritical` bisected on a p-value that loses about
   df * eps there, and the noncentral t rounded `(1 - x)^b` and took a continued fraction that
   drifts at large df. Past df 1e5 `tCritical` now sums the t quantile's expansion in 1/df, and
   the noncentral t works in log space with the direct fraction, so power holds scipy within
   1e-12 through df 1e9 and the n matches. The same change fixes JS `tCritical` itself at huge
-  df, which was off by 4e-5 at df 1e12 and 0.16 at df 1e20; it now holds scipy within 1e-15
-  past df 1e5.
+  df, which was off by about 1e-5 at df 1e12, 0.013 at df 1e15 and 0.16 near df 6e15; it now
+  holds scipy within 1e-15 past df 1e5.
 - An unexpected exception in either CLI printed a stack trace and exited 1, which `--gate` reads
   as regressed. Both CLIs now print one line, `eval-kit: internal error, a bug in eval-kit and not
   in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues`, and exit 2. The
