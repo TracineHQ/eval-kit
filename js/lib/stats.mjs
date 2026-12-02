@@ -120,7 +120,7 @@ function regIncompleteBeta(a, b, x, y = 1 - x) {
  * Welch's fractional df. Computed from the regularized incomplete beta
  * function; cross-validation holds it to scipy.stats.t.sf within 1e-9
  * relative through df = 1e7 (tail p-values keep their digits) and 1e-9
- * absolute beyond. df = Infinity gives the normal limit; df <= 0 gives NaN.
+ * absolute through df = 1e8. df = Infinity gives the normal limit; df <= 0 gives NaN.
  *
  * @param {number} absT - Absolute value of the t-statistic
  * @param {number} df - Degrees of freedom
