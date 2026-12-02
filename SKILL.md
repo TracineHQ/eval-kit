@@ -113,8 +113,8 @@ Before anything has run, set n from `power` up front.
 up by chance about k times as often. Count an `improved` or `regressed` verdict only if its p is
 below 0.05 / k; otherwise report that comparison as can't tell yet. Say k and the adjusted bar in
 the report. With several metrics on one run (latency and pass rate, say), name the one the
-decision rides on before the run, give each continuous metric its own target, and report every
-metric side by side, one block each.
+decision rides on before the run, give each continuous metric its own target and block, and
+report a pass/fail metric by its counts, as above.
 
 ## Latency and other skewed metrics
 
