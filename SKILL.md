@@ -62,12 +62,16 @@ per-item score.
 If the comparison has not been run yet, or has only a few runs, run `power` first on a baseline,
 or on a small pilot of both arms with `--baseline` and `--variant`. `power` reads the design from
 the files the way `compare` does: arrays are independent runs; objects keyed by item id, or arrays
-with `--paired`, are paired items. Running 3 versus 3 and testing afterward usually wastes the runs.
+with `--paired`, are paired items. A baseline alone must be an array of runs: per-item scores size
+the paired design, so give a small pilot of both arms on the same items, or `--sd-diff` set to the
+`spread` of an earlier paired `compare --json`. Running 3 versus 3 and testing afterward usually
+wastes the runs.
 
 `power` is exact (noncentral t, 80% power, alpha 0.05) and already per arm. From a baseline alone
 it assumes the variant's spread matches the baseline's, so treat it as a floor when the variant
-may be noisier; a two-arm pilot sizes from the pooled std of both arms instead. If `power` warns
-that there is no spread to size from, its n is the minimum, not a plan: check the harness first.
+may be noisier; a two-array pilot of runs sizes from the pooled std of both arms instead.
+If `power` warns that there is no spread to size from, its n is the minimum, not a plan: check
+the harness first.
 If it asks for more full runs than the user will ever do, that is the answer: the run-level
 design cannot see this shift. Recommend per-item scoring and the paired design instead of
 running five and hoping.

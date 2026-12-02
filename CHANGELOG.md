@@ -34,6 +34,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first
   numpy release with Python 3.12 wheels. Python 3.10 and 3.11 are no longer supported.
 - The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
+- The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
+  `nVariant` and `constantArm`.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
@@ -56,6 +58,18 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   Node does.
 - The README said p-value parity has a 1e-15 absolute floor; no test used one. It now states
   the tolerances the suites hold.
+- The wheel, sdist and npm package now carry LICENSE and NOTICE, as Apache-2.0 asks of
+  redistributions. The Python package ships py.typed, and both package READMEs use absolute
+  links.
+- `power` sized a lone pilot keyed by item id as independent runs. It now refuses it and asks
+  for `--variant` or `--sd-diff`.
+- `power` ignored pilot files when `--std` or `--sd-diff` was also given, and `--std` beat
+  `--sd-diff`, silently. It now asks for one spread source.
+- `power` with an empty `--variant` sized from the baseline alone; both CLIs now refuse an empty
+  `--baseline` or `--variant`, as `compare` does.
+- A repeated value flag silently used its last value; both CLIs now refuse it. `compare`
+  refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring them.
+- `power` with both arms on stdin blamed the JSON; it now says only one can be `-`.
 
 ## [0.2.0] - 2026-10-15
 
