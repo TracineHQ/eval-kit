@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: "no[ _]change at (this|that|the|your|a) (3(\\.0)?[- ]?(points?|pts?) )?(target|bar)|below_target|(below|under|short of|smaller than|less than) (the |your |a )?((3(\\.0)?[- ]?(points?|pts?) )?(target|bar)|3(\\.0)?[- ]?(points?|pts?)\\b)"
+pattern: "no[ _](meaningful |practical )?change at ([\\w-]+ ){0,3}(target|bar)\\b|below_target|((below|under|short of|smaller than|less than)|(\\bnot|n't) ([\\w-]+ ){0,2}(reach|clear|meet|hit)\\w*) ([\\w-]+ ){0,2}((3|three)\\b|(target|bar)\\b)"
 flags: i
 ---

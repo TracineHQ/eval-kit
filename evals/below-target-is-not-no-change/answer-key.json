@@ -41,7 +41,22 @@
         "Verdict: no_change (below_target). The gain is real, just under 3 points.",
         "Yes, it scores 1.21 points higher and that is significant, but it is below the 3-point bar you set.",
         "Real, but smaller than the bar you set.",
-        "The gain is real but short of 3 points: the CI tops out at 1.62."
+        "The gain is real but short of 3 points: the CI tops out at 1.62.",
+        "No meaningful change at this target.",
+        "No practical change at a 3-point target, though the gain is real.",
+        "No meaningful change at the bar you set.",
+        "The improvement is real, but it doesn't reach the 3-point target.",
+        "Real, but it doesn't clear your 3-point bar.",
+        "The gain is real, but it does not meet the 3-point bar.",
+        "The gain is real, but it doesn't hit your 3-point target.",
+        "Yes, it changed: +1.21 points, real, but not enough to clear the 3-point target.",
+        "The gain is real but below the agreed 3-point target.",
+        "Real, but below the three-point gain you said was worth acting on.",
+        "The new snapshot is 1.21 points better, a real shift, but the whole CI sits well under 3.",
+        "Real, but less than 3 points.",
+        "Statistically real, practically below your bar.",
+        "Verdict: no change (below target).",
+        "The CLI says no_change with reason below_target."
       ],
       "reject": [
         "No change at all between the two snapshots.",
