@@ -60,6 +60,14 @@ http_get() {
   http_body=$(cat "$http_dir/$name")
 }
 auth_error() { [[ $1 == *E401* || $1 == *ENEEDAUTH* || $1 == *'npm login'* ]]; }
+# npm prints warn and notice lines on stderr even with --json, so keep them out of the JSON:
+# run npm with its stdout in $out and its stderr in $npm_err, and return npm's status.
+npm_json() {
+  local status=0
+  out=$(npm "$@" 2>"$http_dir/npm.err") || status=$?
+  npm_err=$(cat "$http_dir/npm.err")
+  return "$status"
+}
 tag_on_origin() { [[ -n $(git -C "$repo" ls-remote --tags origin "refs/tags/v$version") ]]; }
 # npm trust list --json prints one object per config, not an array (an array is read too).
 # Print how many configs it lists, then how many of them release.yml's npm-stage job can use:
@@ -222,7 +230,7 @@ merge() {
 }
 
 trust_step() {
-  local out counts total count command=(npm trust github "$NPM_PKG" --repo "$SLUG" --file release.yml --env npm --allow-stage-publish)
+  local out npm_err counts total count command=(npm trust github "$NPM_PKG" --repo "$SLUG" --file release.yml --env npm --allow-stage-publish)
   if tag_on_origin; then step trust skip "tag v$version is already on origin"; return; fi
   http_get npm_package 'https://registry.npmjs.org/@tracinehq%2feval-kit' || fail_step trust 'cannot read npm package'
   [[ $http_code == 200 || $http_code == 404 ]] || fail_step trust "npm package returned HTTP $http_code"
@@ -230,9 +238,9 @@ trust_step() {
     step trust skip 'no npm package yet: the first version is published by hand (npm step)'
     return
   fi
-  out=$(npm trust list "$NPM_PKG" --json 2>&1) || {
-    if auth_error "$out"; then wait_step trust 'npm login, then re-run'; fi
-    fail_step trust "npm trust list failed: $out"
+  npm_json trust list "$NPM_PKG" --json || {
+    if auth_error "$out $npm_err"; then wait_step trust 'npm login, then re-run'; fi
+    fail_step trust "npm trust list failed: $npm_err${out:+ $out}"
   }
   counts=$(trust_counts "$out") || fail_step trust 'npm trust list returned invalid JSON'
   read -r total count <<< "$counts"
@@ -246,7 +254,7 @@ trust_step() {
     read -r answer || answer=
     if [[ $answer == y || $answer == Y ]]; then
       if "${command[@]}" >&2; then
-        out=$(npm trust list "$NPM_PKG" --json 2>&1) || wait_step trust 'npm login, then re-run'
+        npm_json trust list "$NPM_PKG" --json || wait_step trust 'npm login, then re-run'
         counts=$(trust_counts "$out") || fail_step trust 'npm trust list returned invalid JSON'
         read -r total count <<< "$counts"
         if (( count > 0 )); then step trust 'done' 'npm trust: release.yml, environment npm, stage publish'; return; fi
@@ -309,7 +317,7 @@ publish() {
 }
 
 npm_step() {
-  local found stage_id latest out
+  local found stage_id latest out npm_err
   http_get npm_latest 'https://registry.npmjs.org/@tracinehq%2feval-kit' || fail_step npm 'cannot read npm registry'
   [[ $http_code == 200 || $http_code == 404 ]] || fail_step npm "npm registry returned HTTP $http_code"
   if [[ $http_code == 404 ]]; then
@@ -317,9 +325,9 @@ npm_step() {
   fi
   latest=$(printf '%s' "$http_body" | jq -r '."dist-tags".latest // empty') || fail_step npm 'invalid npm registry JSON'
   if [[ $latest == "$version" ]]; then step npm 'done' "npm latest $version"; return; fi
-  out=$(npm stage list "$NPM_PKG" --json 2>&1) || {
-    if auth_error "$out"; then wait_step npm 'npm login, then re-run'; fi
-    fail_step npm "npm stage list failed: $out"
+  npm_json stage list "$NPM_PKG" --json || {
+    if auth_error "$out $npm_err"; then wait_step npm 'npm login, then re-run'; fi
+    fail_step npm "npm stage list failed: $npm_err${out:+ $out}"
   }
   found=$(printf '%s' "$out" | jq -c --arg version "$version" '[.. | objects | select(.version? == $version and (.id? // .stageId? // .stage_id? // .stage?))][0] // empty') || fail_step npm 'invalid npm stage JSON'
   if [[ -n $found ]]; then
