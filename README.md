@@ -114,8 +114,11 @@ and token except the last digits of computed floats, which the cross-validation 
   `base.json`.
 - The bindings sum scores in a different order, so from scores of about 4e6 a printed mean can
   differ in its last digit, and with it the shift and the amount in the verdict sentence. From
-  about 1e10 a CI bound can too, and from about 1e12 the spread. It is rare at first and more
-  common as scores grow.
+  about 1e12 the spread can too. It is rare at first and more common as scores grow.
+- JS finds the t critical value by bisection, which stops up to about 4e-12 from scipy's. So a
+  printed CI bound can differ in its last digit at any scale, more often as the CI widens. With
+  scores spread from 0 to 1e8 that is about 1 comparison in 1,000; to 1e9, 1 in 100; to 1e10,
+  1 in 20.
 - In `--json`, computed floats agree to about 1e-13 of the scores' size, so a CI bound that
   lands near zero can differ by more than 1e-9 once scores reach about 1e4.
 - The error text, not the exit code, differs for a flag with a negative value after `--`, a
