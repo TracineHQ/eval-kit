@@ -103,6 +103,11 @@ If the output also warns that every run in one arm scored the same (`constantArm
 verdict stands, but lead with the warning: that arm is at a ceiling or its harness is broken. Ask
 which before anyone acts on the verdict.
 
+On a small paired suite, count the items that went up and the items that went down before
+reporting `improved` or `no_change`. When a few items carry the shift while the rest hold still,
+the t-test can call it far more often than its 5% allows: report the counts next to the verdict,
+and say so when a handful of items carry it.
+
 Get to the reported n with a fresh run at that n, not by adding runs, or repeats per item, to the
 batch already tested and checking again. Topping up until p clears 0.05 inflates false positives.
 Before anything has run, set n from `power` up front.
@@ -117,8 +122,10 @@ metric side by side, one block each.
 ## Latency and other skewed metrics
 
 Per-call latency is right-skewed: a few slow calls (cold starts, retries, timeouts) set the
-spread. Average repeats per item before testing; the paired test then reads per-item mean
-differences, which sit much closer to symmetric. Give the target and shift in the metric's unit,
+spread. Average repeats per item before testing: that evens out the call-to-call skew, so the
+per-item mean differences the paired test reads sit much closer to symmetric. It does nothing for
+skew across items, a few items moving a lot while the rest hold still; count those as in Step 4.
+Give the target and shift in the metric's unit,
 and the direction in words: with `--lower-is-better` a negative shift is the improvement, so
 report "0.38 s faster", not "-0.38". The CLI tests a difference in units, not a ratio.
 

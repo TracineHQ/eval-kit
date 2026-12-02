@@ -208,6 +208,10 @@ digits, and to 1e-9 absolute at larger df.
 eval-kit compares two conditions with t-based tests. It is the right tool for mean scores that
 are roughly continuous. It does not do:
 
+- **Lopsided paired changes on a small suite.** When most items hold still and a few move a lot
+  (a rubric with a few levels, a fix that touches a handful of items), the paired t-test can call
+  `improved` several times as often as its 5% allows. Count the items that went up and down
+  before trusting the verdict.
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
 - **Pass/fail scores.** The CLI refuses input where every score is 0 or 1 (exit 2): a t-test

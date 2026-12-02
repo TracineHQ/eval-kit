@@ -51,6 +51,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - With no spread in either arm, `welchTTest` and `pairedTTest` give `t` the sign of `diff`, as
   scipy does. It was positive Infinity even when the variant scored lower. Check `se === 0`
   first, as before.
+- The README scope and `SKILL.md` cover lopsided paired changes on a small suite, where a few
+  items move a lot and the rest hold still: the paired t-test can call `improved` several times as
+  often as its 5% allows. `SKILL.md` counts the items that went up and down before reporting
+  `improved` or `no_change`, and says averaging repeats evens out call-to-call skew only.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
