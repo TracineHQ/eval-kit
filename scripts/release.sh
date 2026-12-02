@@ -63,7 +63,7 @@ auth_error() { [[ $1 == *E401* || $1 == *ENEEDAUTH* || $1 == *'npm login'* ]]; }
 tag_on_origin() { [[ -n $(git -C "$repo" ls-remote --tags origin "refs/tags/v$version") ]]; }
 
 preflight() {
-  local cmd dirty main ci latest latest_tag
+  local cmd dirty main ci ci_status ci_url latest latest_tag
   for cmd in git gh jq curl npm npx uvx just; do
     command -v "$cmd" >/dev/null || fail_step preflight "missing $cmd on PATH"
   done
@@ -79,9 +79,12 @@ preflight() {
   fi
   ci=$(gh api "repos/$SLUG/actions/workflows/ci.yml/runs?head_sha=$head&per_page=1") || fail_step preflight 'cannot read CI runs'
   ci=$(printf '%s' "$ci" | jq -c '.workflow_runs[0] // empty')
-  [[ -n $ci ]] || fail_step preflight "no CI run for $short"
-  if [[ $(printf '%s' "$ci" | jq -r .status) != completed || $(printf '%s' "$ci" | jq -r .conclusion) != success ]]; then
-    fail_step preflight "CI $(printf '%s' "$ci" | jq -r '.status + "/" + (.conclusion // "none")') $(printf '%s' "$ci" | jq -r .html_url)"
+  [[ -n $ci ]] || fail_step preflight "no CI run for $short (just merged? re-run in a minute)"
+  ci_status=$(printf '%s' "$ci" | jq -r .status)
+  ci_url=$(printf '%s' "$ci" | jq -r .html_url)
+  [[ $ci_status == completed ]] || wait_step preflight "CI $ci_status on $short: $ci_url; re-run when it finishes"
+  if [[ $(printf '%s' "$ci" | jq -r .conclusion) != success ]]; then
+    fail_step preflight "CI completed/$(printf '%s' "$ci" | jq -r '.conclusion // "none"') on $short: $ci_url"
   fi
   cur=$(jq -r .version "$repo/js/package.json")
   if [[ $cur != "$version" ]]; then
