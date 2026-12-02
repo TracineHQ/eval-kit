@@ -105,14 +105,19 @@ print(required_n(descriptive_stats(baseline).std, 5))
 
 `node js/cli.mjs`, or `eval-kit` from the Python package; the Claude Code skill runs it for every
 number. Both print identical text, errors, and exit codes; `--json` output matches in every key
-and token except the last digits of computed floats (they agree to 1e-9). Known exceptions:
+and token except the last digits of computed floats, which the cross-validation tests hold to
+1e-9 (relative or absolute, whichever is looser) on scores of everyday size. Known exceptions:
 
 - Python cannot start when stdin is a directory (`< somedir`), even if no arm reads it, and
   exits 1, which `--gate` reads as regressed.
 - A score path with a trailing slash (`base.json/`) is an error in JS (exit 2); Python reads
   `base.json`.
-- Once scores reach about 1e10, a CI bound in the text output can differ in its last printed
-  digit. `--json` still agrees to 1e-9.
+- The bindings sum scores in a different order, so from scores of about 4e6 a printed mean can
+  differ in its last digit, and with it the shift and the amount in the verdict sentence. From
+  about 1e10 a CI bound can too, and from about 1e12 the spread. It is rare at first and more
+  common as scores grow.
+- In `--json`, computed floats agree to about 1e-13 of the scores' size, so a CI bound that
+  lands near zero can differ by more than 1e-9 once scores reach about 1e4.
 - The error text, not the exit code, differs for a socket as a score file, a path that is not
   valid UTF-8, and a flag with a negative value after `--`.
 
@@ -209,10 +214,10 @@ Return field names follow the same convention.
 | t-critical for 95% CI | `tCritical(df)` | `t_critical(df)` | `number` |
 
 `approxPValue` / `approx_p_value` remain as aliases of `pValue` / `p_value` from
-0.0.x, when the JS side approximated. Cross-validation holds every numeric output in both
-implementations to scipy within 1e-9, including fractional Welch df. P-values are held
-to 1e-9 relative with no absolute floor through df 1e7, so small tail p-values keep their
-digits, and to 1e-9 absolute through df 1e8.
+0.0.x, when the JS side approximated. On its test inputs, cross-validation holds every numeric
+output in both implementations to scipy within 1e-9, including fractional Welch df. P-values
+are held to 1e-9 relative with no absolute floor through df 1e7, so small tail p-values keep
+their digits, and to 1e-9 absolute through df 1e8.
 
 ## Notable design choices
 
