@@ -37,6 +37,11 @@ instead of passing or failing it. Reproduce the table with `node js/examples/ver
 
 Standalone, as a backup: `/plugin marketplace add TracineHQ/eval-kit`, then `/plugin install eval-kit@tracinehq`.
 
+**Registry packages, from 0.3.0:** `npm install @tracinehq/eval-kit` (or `npx -y @tracinehq/eval-kit`)
+for the CLI and JS library, and `pip install tracine-eval-kit` (or `uvx tracine-eval-kit`) for
+Python 3.12+. Both registries refuse the plain name `eval-kit` as too close to `evalkit`. See the
+[JS](js/README.md) and [Python](python/README.md) READMEs.
+
 **CLI and JS library (Node 22+, no dependencies):** run in place from a clone.
 
 ```bash

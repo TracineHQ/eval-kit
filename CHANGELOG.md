@@ -67,7 +67,7 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   (`npm install @tracinehq/eval-kit`, `pip install tracine-eval-kit`) and the `npx` and `uvx`
   one-liners. The clone route moves under "From source".
 - The npm and PyPI pages say Beta, in the package descriptions and the package READMEs, as the
-  plugin and the README do. The README no longer says the Python package is not on PyPI.
+  plugin and the README do. The README no longer says the Python package is not on PyPI, and names both registry packages.
 - The PyPI page says to install into a Python 3.12+ virtual environment, since a bare
   `pip install` fails on stock macOS (system Python 3.9, and PEP 668 under Homebrew), and gives
   the uv commands that fetch a matching Python.
