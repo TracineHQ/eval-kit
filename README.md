@@ -118,8 +118,12 @@ and token except the last digits of computed floats, which the cross-validation 
   common as scores grow.
 - In `--json`, computed floats agree to about 1e-13 of the scores' size, so a CI bound that
   lands near zero can differ by more than 1e-9 once scores reach about 1e4.
-- The error text, not the exit code, differs for a socket as a score file, a path that is not
-  valid UTF-8, and a flag with a negative value after `--`.
+- The error text, not the exit code, differs for a flag with a negative value after `--`, a
+  path that is not valid UTF-8, and a score file that fails to read for any reason but a missing
+  file, EACCES, a directory, ENOTDIR, ELOOP or a name too long. For the others (a socket,
+  `/dev/tty` with no terminal, EPERM), JS prints the error code and Python the OS's message.
+- With stdin a non-blocking pipe, JS stops with EAGAIN (exit 2). Python reads what the pipe
+  already holds, so when that is the whole array it runs and exits with the verdict's code.
 
 With `base.json` as `[80.1, 82.4, 79.0, 83.5]` and `new.json` as `[83.9, 81.2, 86.0, 84.7]`:
 

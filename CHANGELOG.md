@@ -188,9 +188,10 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
   known exceptions. Python cannot start when stdin is a directory and exits 1, where the JS CLI
   exits 2 (or runs, when no arm reads stdin). Python reads a score path with a trailing slash
   that JS refuses. From scores of about 4e6 a printed mean, shift or CI bound can differ in its
-  last digit, and from about 1e4 a `--json` CI bound near zero can differ by more than 1e-9. And
-  a few odd inputs get different error text with the same exit code. It also says the tests
-  hold `--json` floats to 1e-9 only on scores of everyday size.
+  last digit, and from about 1e4 a `--json` CI bound near zero can differ by more than 1e-9.
+  Uncommon read errors and a few odd inputs get different error text with the same exit code,
+  and a non-blocking stdin can change the exit code. It also says the tests hold `--json` floats
+  to 1e-9 only on scores of everyday size.
 
 ## [0.2.0] - 2026-10-15
 
