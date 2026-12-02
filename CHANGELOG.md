@@ -136,8 +136,8 @@ on `power`, more than one spread source on `power`, and an empty `--baseline` or
   drifts at large df. Past df 1e5 `tCritical` now sums the t quantile's expansion in 1/df, and
   the noncentral t works in log space with the direct fraction, so power holds scipy within
   1e-12 through df 1e9 and the n matches. The same change fixes JS `tCritical` itself at huge
-  df, which was off by about 1e-5 at df 1e12, 0.013 at df 1e15 and 0.16 near df 6e15; it now
-  holds scipy within 1e-15 past df 1e5.
+  df, which was off by about 1e-5 at df 1e12, 0.013 at df 1e15 and about 0.2 at its worst, near
+  df 3.5e15; it now holds scipy within 1e-15 past df 1e5.
 - An unexpected exception in either CLI printed a stack trace and exited 1, which `--gate` reads
   as regressed. Both CLIs now print one line, `eval-kit: internal error, a bug in eval-kit and not
   in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues`, and exit 2. The

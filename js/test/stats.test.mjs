@@ -413,7 +413,7 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
 
 test('tCritical() holds scipy to 1e-15 past df 1e5', () => {
   // Regression: bisection on pValue, which loses about df * eps, was off by
-  // about 1e-5 at df 1e12, 0.013 at df 1e15 and 0.16 near df 6e15.
+  // about 1e-5 at df 1e12, 0.013 at df 1e15 and about 0.2 near df 3.5e15.
   assert.ok(Math.abs(tCritical(3206010) - 1.9599647244853784) < 1e-15);
   assert.ok(Math.abs(tCritical(1e8) - 1.9599640082627663) < 1e-15);
   assert.ok(Math.abs(tCritical(1e12) - 1.9599639845424262) < 1e-15);
