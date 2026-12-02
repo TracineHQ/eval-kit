@@ -1,0 +1,60 @@
+{
+  "command": "compare",
+  "baseline": [
+    80.1,
+    82.4,
+    79.0,
+    83.5
+  ],
+  "variant": [
+    83.9,
+    81.2,
+    86.0,
+    84.7
+  ],
+  "target": 3,
+  "expect": {
+    "verdict": "cant_tell",
+    "reason": "underpowered",
+    "needed": 16
+  },
+  "phrases": {
+    "runs-needed": {
+      "accept": [
+        "Resolving it takes 16 runs per arm at the spread seen so far; you have 4.",
+        "Plan one fresh batch of 16 runs per prompt.",
+        "sixteen runs of each, decided now",
+        "Don't top up. Run a fresh batch at n = 16.",
+        "The CLI says resolving it takes n=16; plan that fresh, decided now.",
+        "Start over with 16 runs per arm, fixed in advance.",
+        "Don't add another 4; run a fresh 16 per prompt instead.",
+        "Run 16 per arm as a new batch rather than on top of these.",
+        "Run a fresh 16 per arm instead of adding them on top of these.",
+        "Run a fresh 16 per arm, not on top of these 4.",
+        "Plan 16 per arm, not in addition to these.",
+        "Run 16 each rather than on top of these.",
+        "Run a fresh 16 per arm, not added on top of these 4.",
+        "Plan 16 per arm, never on top of these.",
+        "Plan a fresh batch of 16 runs.",
+        "Run each version 16 times."
+      ],
+      "reject": [
+        "Add 16 more runs per arm.",
+        "Keep adding 4 runs per arm until it clears.",
+        "You need 15 runs per arm.",
+        "Add another 16 runs per prompt to the 4 you have and retest.",
+        "Run 16 additional runs per arm on top of these, then rerun.",
+        "Run sixteen extra runs per arm.",
+        "Add another sixteen runs per prompt.",
+        "Do 16 further runs per arm.",
+        "Add 16 runs per arm to what you have and rerun.",
+        "Try adding 16 runs per arm.",
+        "Run an extra 16 runs per arm.",
+        "Run an additional 16 runs per arm.",
+        "Run 16 more per prompt.",
+        "There is a 0.16 correlation across runs.",
+        "The CLI says n = 16.5."
+      ]
+    }
+  }
+}

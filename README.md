@@ -210,8 +210,11 @@ are roughly continuous. It does not do:
 
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
-- **Small-n pass/fail accuracy.** For binary per-item scores with fewer than a few hundred items,
-  t- and z-based intervals are unreliable; use exact binomial or Bayesian methods.
+- **Pass/fail scores**, at any suite size. The CLI still accepts them, so check first whether every
+  score is 0 or 1. On the same items in both arms, the paired t-test misstates p when few items
+  flip between the arms, however many items there are; use McNemar's exact test. On different
+  items, use exact binomial or Bayesian methods: t- and z-based intervals are unreliable below a
+  few hundred items (Bowyer et al. below).
 - **Bootstrap or rank-based tests.**
 
 For those, [evalstats](https://github.com/ianarawjo/evalstats) and
@@ -274,7 +277,7 @@ cd python && pytest ../tests/cross-validation/ -v
 cd python && pytest ../tests/skill/ -v
 
 # The skill, with Claude Code (makes real model calls)
-claude plugin eval . --allow-tools Write "Bash(node *)"
+claude plugin eval . --allow-tools Write "Bash(node *)" --no-publish
 ```
 
 All four suites run in CI on every push and pull request to main, along with a `claude plugin validate` manifest check.

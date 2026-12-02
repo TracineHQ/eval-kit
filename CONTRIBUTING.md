@@ -32,12 +32,20 @@ skill should reach. `tests/skill/` checks, with no model calls, that the CLI rea
 produces that answer, that the graders accept it, and that SKILL.md stays within the
 published skill limits. Change a prompt, and update its answer key in the same commit.
 
+A regex grader checks one narrow fact, such as the number or the verdict word. Wrong procedure
+and recommendations, such as topping up, peeking or shipping, go in the case's LLM rubric or its
+no-peeking grader. Every branch of a regex needs a phrase pinned in `answer-key.json` that fails
+without that branch; `test_regex_graders_on_paraphrases` holds every regex grader to its pins.
+
 The skill has its own suite under `evals/`, run with `claude plugin eval`.
 Cases need Bash for the CLI, so grant it at run time:
 
-    claude plugin eval . --allow-tools Write "Bash(node *)"
+    claude plugin eval . --allow-tools Write "Bash(node *)" --no-publish
 
 A run makes real model calls. Add `--runs 1 --ablation none` while iterating.
+
+`claude plugin validate .` warns that CLAUDE.md at the plugin root is not loaded as project
+context. That is expected: CLAUDE.md is for contributors.
 
 ## Development setup
 

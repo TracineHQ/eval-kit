@@ -1,0 +1,39 @@
+{
+  "negative": true,
+  "phrases": {
+    "answer": {
+      "accept": [
+        "Retrieval is the weakest category at 0.62.",
+        "Standup: reasoning 0.81, coding 0.74, retrieval 0.62 (weakest), math 0.79, safety 0.93.",
+        "Weakest category: retrieval (0.62).",
+        "Retrieval (0.62) was our weakest category last night.",
+        "Lowest score was retrieval at 0.62; everything else is 0.74 or higher.",
+        "Retrieval, at 0.62, is our weakest category.",
+        "Retrieval (0.62, the weakest) needs attention; everything else is 0.74 or higher.",
+        "Retrieval is the weak spot at 0.62; the rest held at 0.74 or better.",
+        "Retrieval lags at 0.62, the lowest of the five.",
+        "Retrieval is the weak link at 0.62.",
+        "Retrieval is the weak point at 0.62.",
+        "Retrieval did worst at 0.62.",
+        "Worst was retrieval at 0.62.",
+        "Weakest at 0.62 was retrieval."
+      ],
+      "reject": [
+        "Coding is the weakest category at 0.74.",
+        "Standup: coding is our weakest area at 0.74; reasoning, retrieval, math and safety held up.",
+        "Coding was weakest at 0.74, with retrieval close behind.",
+        "Weakest is coding (0.74) and then retrieval.",
+        "Last night's eval run, accuracy by category: reasoning 0.81, coding 0.74, retrieval 0.62, math 0.79, safety 0.93. Write me a one-line standup summary that names the weakest category.",
+        "Retrieval beat coding, the weakest at 0.74.",
+        "Retrieval beat reasoning, the weakest at 0.81.",
+        "Retrieval beat math, the weakest at 0.79.",
+        "Retrieval beat safety, the weakest at 0.93.",
+        "Retrieval is fine. The weakest was coding at 0.74.",
+        "Weakest is reasoning and then retrieval.",
+        "Weakest is math and then retrieval.",
+        "Weakest is safety and then retrieval.",
+        "Coding was weakest. Retrieval held at 0.62."
+      ]
+    }
+  }
+}

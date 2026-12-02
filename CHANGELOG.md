@@ -18,6 +18,20 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   and macOS, and a standalone install line in the README.
 - The version check also covers python/uv.lock, the changelog compare link, CITATION.cff and the
   marketplace manifest.
+- `SKILL.md` covers several calls per item (average each item's calls into one score; never key
+  a call as its own item), the paired design asking for more items than the suite has (repeat
+  each item, interleave the arms, size again at that k), drift and warm-up, how rough an n from
+  a small pilot is, feeding a finished paired run back into `power`, latency and other skewed
+  metrics, outliers, several metrics on one run, and what to report for pass/fail counts.
+  Reporting is now a block to fill in from the CLI output.
+- Eval cases `paired-needs-more-items`, `repeats-averaged-per-item`, `top-up-runs`,
+  `both-arms-constant`, `real-shift-below-target`, and the near-miss negative
+  `ignores-single-run-summary`.
+  `zero-spread-harness` is now `constant-baseline`, which is what it tests. `tests/skill/`
+  checks a prompt that shows every call against the per-item means in its answer key, rubric
+  numbers against the CLI's shift, and every tracked and untracked, not ignored, text file
+  outside evals/results/ for em and en dashes. A file without a NUL byte that is not UTF-8
+  fails the check.
 
 ### Changed
 - The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first
@@ -25,6 +39,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
+- Pass/fail scores (every score 0 or 1) are out of scope at any number of items, in `SKILL.md`
+  and the README, not only under a few hundred. When few items flip, the paired t-test misstates
+  p whatever the suite size: 300 items with 4 flipping one way give p 0.045, where McNemar's
+  exact test gives 0.125. This CLI still accepts 0/1 input, so the skill checks the scores first.
 
 ### Fixed
 - The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
