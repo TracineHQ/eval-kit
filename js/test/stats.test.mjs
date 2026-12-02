@@ -753,6 +753,21 @@ test('cli names a bad flag the way parseArgs does', () => {
   }
 });
 
+test('cli counts the smaller Welch arm as the runs you have', () => {
+  // Welch adds runs to both arms, so with 12 and 4 the count to beat is 4, in
+  // either order. Counting 12 would drop the line at target 4 and misstate it at 2.5.
+  const twelve = scoreFile([...PILOT_BASE, 81.2, 80.6, 82.9, 79.8, 81.7, 80.9, 82.2, 81.4]);
+  const four = scoreFile(PILOT_VARI);
+  for (const [base, vari] of [[twelve, four], [four, twelve]]) {
+    for (const [target, needed] of [['4', 8], ['2.5', 16]]) {
+      const r = cli('compare', '--baseline', base, '--variant', vari, '--target', target);
+      assert.equal(r.code, 0, r.err);
+      const line = `Resolving it takes ${needed} runs per arm at the spread seen so far; you have 4.`;
+      assert.ok(r.out.split('\n').includes(line), `target ${target}:\n${r.out}`);
+    }
+  }
+});
+
 test('cli compare prints the CI, p and effect as undefined when neither arm has spread', () => {
   // Regression: 0.1.0 printed glassD 99.00, p < 0.001 and a zero-width CI here.
   const at80 = scoreFile([80, 80, 80, 80, 80]);

@@ -452,6 +452,20 @@ def test_cli_reads_stdin(scores):
     assert "Resolving it takes 16 runs per arm at the spread seen so far; you have 4." in py.stdout
 
 
+@pytest.mark.parametrize("target,needed", [("4", 8), ("2.5", 16)])
+@pytest.mark.parametrize("twelve_first", [True, False], ids=["12 then 4", "4 then 12"])
+def test_cli_counts_the_smaller_welch_arm_as_the_runs_you_have(scores, target, needed, twelve_first):
+    """Welch adds runs to both arms, so with 12 and 4 the count to beat is 4.
+    Byte parity alone passes if both CLIs count the larger arm."""
+    twelve, four = scores("t.json", WELCH_BASE), scores("f.json", [83.9, 81.2, 86.0, 84.7])
+    base, var = (twelve, four) if twelve_first else (four, twelve)
+    js, py = run_both(["compare", "--baseline", base, "--variant", var, "--target", target])
+    assert js.returncode == py.returncode == 0
+    assert js.stdout == py.stdout
+    line = f"Resolving it takes {needed} runs per arm at the spread seen so far; you have 4."
+    assert line in py.stdout.splitlines()
+
+
 @pytest.mark.parametrize(
     "args_fn",
     [

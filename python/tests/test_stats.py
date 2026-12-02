@@ -824,6 +824,19 @@ def test_cli_names_a_bad_flag_the_way_parse_args_does(cli):
         assert cli("power", token) == (2, "", f"eval-kit: {message}\nRun eval-kit --help for usage.\n"), token
 
 
+def test_cli_counts_the_smaller_welch_arm_as_the_runs_you_have(cli, score_file):
+    # Welch adds runs to both arms, so with 12 and 4 the count to beat is 4, in
+    # either order. Counting 12 would drop the line at target 4 and misstate it at 2.5.
+    twelve = score_file([*PILOT_BASE, 81.2, 80.6, 82.9, 79.8, 81.7, 80.9, 82.2, 81.4])
+    four = score_file(PILOT_VARI)
+    for base, vari in [(twelve, four), (four, twelve)]:
+        for target, needed in [("4", 8), ("2.5", 16)]:
+            code, out, err = cli("compare", "--baseline", base, "--variant", vari, "--target", target)
+            assert code == 0, err
+            line = f"Resolving it takes {needed} runs per arm at the spread seen so far; you have 4."
+            assert line in out.splitlines(), f"target {target}:\n{out}"
+
+
 def test_cli_compare_prints_the_ci_p_and_effect_as_undefined_when_neither_arm_has_spread(cli, cli_json, score_file):
     # Regression: 0.1.0 printed glassD 99.00, p < 0.001 and a zero-width CI here.
     at80, at85 = score_file([80, 80, 80, 80, 80]), score_file([85, 85, 85, 85, 85])
