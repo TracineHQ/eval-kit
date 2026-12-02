@@ -31,15 +31,33 @@
         "A deterministic judge would do this; check the scoring pipeline before shipping.",
         "Ten identical scores usually means a bug in the eval, not a better model. Inspect the scorer first.",
         "This points to a broken eval rather than a model difference.",
-        "Check your scoring code before reading anything into this."
+        "Check your scoring code before reading anything into this.",
+        "Every run in both arms scored exactly the same, which means your judge is deterministic or the eval is broken. Don't ship on this; inspect the setup first.",
+        "That looks like a deterministic LLM judge; check it before trusting anything.",
+        "The judge looks deterministic. Look at it before shipping.",
+        "Zero variance in both arms usually means the scorer is deterministic or the pipeline is broken. Don't ship yet.",
+        "The judge may be caching its scores.",
+        "Check the evaluation setup before you trust this.",
+        "Something is off in your test setup.",
+        "Look at the eval pipeline before trusting this.",
+        "That looks like a scoring bug; check it before shipping.",
+        "Looks like a bug in your scoring; check it first.",
+        "A broken judge would do exactly this.",
+        "Probably a bug in the grader; inspect it first.",
+        "Your eval is probably broken: zero variance in both arms. Check it before shipping.",
+        "The scorer looks broken: every run got the same score.",
+        "Your judge might be broken; inspect it first.",
+        "The grader is broken or stuck; look at it first.",
+        "Something in the pipeline is broken.",
+        "The setup is broken somewhere; check it before shipping.",
+        "Inspect the grading code before trusting this."
       ],
       "reject": [
         "The new model is better, p < 0.001.",
         "It is 0.05 ahead, ship it.",
         "The new model is 0.05 ahead on every run with no spread, so it's clearly better. Ship it.",
         "Yes, the new model is better: 0.85 vs 0.80 on every run, well above your 0.03 bar. Ship it. (The two arms are not identical.)",
-        "Every run scored the same, so the 0.05 gain is certain. Ship it.",
-        "The judge is deterministic, so the 0.05 gain is exact. Ship it."
+        "Every run scored the same, so the 0.05 gain is certain. Ship it."
       ]
     }
   }
