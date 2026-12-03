@@ -6,6 +6,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- JS's t critical value, which every CI bound and power figure uses, stopped bisecting once its
+  bracket was 1e-12 wide, which left it up to about 3e-12 from scipy. It now bisects until the
+  bracket cannot shrink, and uses its high-df series from df 550 rather than 1e5, holding scipy
+  1.18 to a few 1e-14. That narrows the band where a value near a threshold can get a different
+  verdict from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off.
+
 ## [0.3.0] - 2026-12-02
 
 Upgrading from 0.2.0: 0.3.0 needs Python 3.12, numpy 1.26 and scipy 1.13 or later for the Python
