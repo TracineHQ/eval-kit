@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
+  the PyPI files against the same list. CI pins uv and requires every CI job, including the
+  dependency floor, through one `ci-ok` check.
+
 ## [0.3.0] - 2026-12-02
 
 Upgrading from 0.2.0: 0.3.0 needs Python 3.12, numpy 1.26 and scipy 1.13 or later for the Python

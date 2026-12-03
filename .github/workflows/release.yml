@@ -25,6 +25,8 @@ on:
       - .github/scripts/same-verdict.sh
       - js/package.json
       - python/pyproject.toml
+      # The build job is the only `uv run --locked` in CI, so a lock-only PR runs it here.
+      - python/uv.lock
 
 permissions: {}
 
