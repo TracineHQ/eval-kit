@@ -18,8 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from math import isfinite, sqrt
-from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, BinaryIO, NoReturn
 
 from eval_kit import __version__
 from eval_kit.stats import (
@@ -275,14 +274,29 @@ def _as_float(v: Any) -> float | None:
     return f if isfinite(f) else None
 
 
+def _read_to_eof(source: BinaryIO, name: str) -> bytes:
+    """Read to EOF. A non-blocking source with nothing ready yet returns None;
+    stop there with EAGAIN, as Node's readFileSync does."""
+    chunks = bytearray()
+    while True:
+        chunk = source.read(65536)
+        if chunk is None:
+            raise UsageError(f"cannot read {name}: EAGAIN")
+        if not chunk:
+            return bytes(chunks)
+        chunks.extend(chunk)
+
+
 def _read_scores(path: str) -> dict[str, Any]:
     name = "stdin" if path == "-" else path
     try:
         if path != "-":
-            raw = Path(path).read_bytes()
+            # Keep the literal path: pathlib removes a trailing / or /.
+            with open(path, "rb") as source:
+                raw = _read_to_eof(source, name)
         else:
             # A closed fd 0 leaves sys.stdin as None; Node reopens it on /dev/null.
-            raw = sys.stdin.buffer.read() if sys.stdin is not None else b""
+            raw = _read_to_eof(sys.stdin.buffer, name) if sys.stdin is not None else b""
     except OSError as err:
         raise UsageError(f"cannot read {name}: {err.strerror}") from None
     # Invalid UTF-8 decodes to U+FFFD, as Node's readFileSync does.
@@ -681,7 +695,7 @@ def _run_power(args: Args) -> int:
 
 VALUE_FLAGS = ("baseline", "variant", "target", "std", "sd-diff")
 BOOLEAN_FLAGS = ("paired", "lower-is-better", "json", "gate", "version", "help")
-NEGATIVE_NUMBER = re.compile(r"-(\d|\.\d)")
+NEGATIVE_NUMBER = re.compile(r"-(\d|\.\d)", re.ASCII)
 
 
 @dataclass

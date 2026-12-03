@@ -118,10 +118,9 @@ floats and the threshold cases below. The cross-validation tests hold those floa
   shift against the `--target`, or power against 80%. Then the two CLIs can give a different
   verdict, exit code, run count (`needed` in `--json`) or line of text, in the text output and
   `--json` alike.
-- Unusual inputs. Error text can differ for uncommon read errors and odd option spellings, and
-  some inputs change the exit code too, including a score path ending in `/`, a path that is not
-  valid UTF-8, a score file over 512 MiB, a directory as stdin, stdout or stderr, a non-blocking
-  stdin, and odd flag forms such as `-h-`.
+- Unusual inputs. Error text can differ for uncommon read errors, and some inputs change the exit
+  code too, including a path that is not valid UTF-8, a score file over 512 MiB, and a directory
+  as stdin, stdout or stderr.
 
 With `base.json` as `[80.1, 82.4, 79.0, 83.5]` and `new.json` as `[83.9, 81.2, 86.0, 84.7]`:
 
@@ -227,7 +226,7 @@ their digits, and to 1e-9 absolute through df 1e8.
 - **`requiredN` is exact.** The smallest n per arm whose power under the noncentral t reaches 0.80 (alpha 0.05 two-tailed), matching statsmodels and Cohen's tables (d = 0.5 needs 64). The textbook z formula runs one to two short at small n. Past 10^8 runs per arm it returns the z value, which is within 1e-5 of exact there. It assumes the variant's spread matches the baseline's, so it underestimates when the variant is noisier. That is why the CLI's two-arm `power` pilot sizes from the pooled std of both arms.
 - **`requiredNPaired` sizes items, not runs.** Each item already contributes both arms, so there is no factor of 2. The spread that matters is that of the per-item differences, which is small when items are correlated.
 - **Sentinel over Infinity for effect sizes.** `welchTTest` gives `glassD = 99` whenever the baseline std is 0 and `diff` is not, even when the variant has spread and `t` is finite, so check `baselineStd === 0` before reading `glassD`. `pairedTTest` gives `dz = 99` when the differences have no spread (`sdDiff === 0`): every difference the same nonzero value, up to floating-point rounding, or so small that their squares underflow; there `se` is 0 and `t` is infinite with the sign of `diff` (`JSON.stringify` gives `null`). Either way threshold checks still fire and JSON stays intact. Real effects can be larger than 99, so the value alone does not mark the sentinel. `verdict()` reports `effect` as null there instead, and `ciLo`, `ciHi` and `p` as null when there is no spread at all, so the decision never carries a placeholder. At n = 1, `std`, `se` and `ciMargin` are 0 by construction (no spread estimate), not a claim of precision; the t-tests refuse n < 2 for this reason.
-- **Full t-distribution without dependencies.** The JS p-value is a regularized incomplete beta function (Lanczos log-gamma, continued fraction); `tCritical` inverts it by bisection, or past df 1e5 sums the t quantile's expansion in 1/df, which is exact to double precision there; power analysis uses a noncentral t (Lenth's AS 243). Both bindings switch to a normal approximation past a noncentrality of 37, where power at alpha 0.05 is above 0.99 at any n, so the required n does not change. No lookup tables.
+- **Full t-distribution without dependencies.** The JS p-value is a regularized incomplete beta function (Lanczos log-gamma, continued fraction); `tCritical` inverts it by bisection, or past df 250 sums the t quantile's expansion in 1/df, within about 3e-15 there; power analysis uses a noncentral t (Lenth's AS 243). Both bindings switch to a normal approximation past a noncentrality of 37, where power at alpha 0.05 is above 0.99 at any n, so the required n does not change. No lookup tables.
 
 ## Scope and related work
 

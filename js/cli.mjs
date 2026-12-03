@@ -442,10 +442,35 @@ function runPower(opts) {
   return EXIT_OK;
 }
 
-// parseArgs messages, reworded to match the Python CLI's.
-function parseErrorText(message) {
-  const unknown = message.match(/Unknown option '([^']+)'/);
-  if (unknown) return `unknown option: ${unknown[1]}`;
+// The option name in parseArgs' unknown-option message. The message is
+// "Unknown option '<name>'. To specify ... as in '-- <JSON of name>", and the
+// name can hold any text, so take the split whose JSON tail matches.
+const UNKNOWN_HEAD = "Unknown option '";
+const UNKNOWN_MID =
+  "'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- ";
+function unknownOptionName(message) {
+  if (!message.startsWith(UNKNOWN_HEAD)) return null;
+  for (let at = message.indexOf(UNKNOWN_MID); at !== -1; at = message.indexOf(UNKNOWN_MID, at + 1)) {
+    const name = message.slice(UNKNOWN_HEAD.length, at);
+    if (message.slice(at + UNKNOWN_MID.length) === JSON.stringify(name)) return name;
+  }
+  return null;
+}
+
+// parseArgs messages, reworded to match the Python CLI's. args is what
+// parseArgs saw, after attachNegativeValues.
+function parseErrorText(message, args) {
+  let name = unknownOptionName(message);
+  if (name !== null) {
+    // parseArgs walks short flags by UTF-16 code unit. Restore an astral
+    // character from the original token before printing the unknown flag.
+    if (/[\uD800-\uDBFF]$/.test(name)) {
+      const half = name.at(-1);
+      const token = args.find((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.includes(half));
+      if (token) name = name.slice(0, -1) + [...token.slice(token.indexOf(half))][0];
+    }
+    return `unknown option: ${name}`;
+  }
   const missing = message.match(/Option '(--[\w-]+)(?: <value>)?' argument (missing|is ambiguous)/);
   if (missing) return `${missing[1]} needs a value`;
   // A flag with a short alias comes as '-h, --help'.
@@ -461,6 +486,7 @@ const VALUE_FLAGS = new Set(['--baseline', '--variant', '--target', '--std', '--
 function attachNegativeValues(argv) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--') return out.concat(argv.slice(i));
     if (VALUE_FLAGS.has(argv[i]) && /^-(\d|\.\d)/.test(argv[i + 1] ?? '')) {
       out.push(`${argv[i]}=${argv[i + 1]}`);
       i++;
@@ -482,9 +508,11 @@ export function main(argv) {
 
 function run(argv) {
   let parsed;
+  let args = argv;
   try {
+    args = attachNegativeValues(argv);
     parsed = parseArgs({
-      args: attachNegativeValues(argv),
+      args,
       allowPositionals: true,
       tokens: true,
       options: {
@@ -501,6 +529,16 @@ function run(argv) {
         version: { type: 'boolean', default: false },
       },
     });
+    // parseArgs treats a dash inside a short cluster as an option terminator.
+    // The Python CLI checks every letter, including that dash.
+    for (const token of args) {
+      if (token === '--') break;
+      if (token.startsWith('-') && !token.startsWith('--') && token !== '-') {
+        for (const letter of token.slice(1)) {
+          if (letter !== 'h') throw new Error(`unknown option: -${letter}`);
+        }
+      }
+    }
     // A repeated value flag would silently keep its last value. Name the flag
     // whose second occurrence comes first.
     const seen = new Set();
@@ -510,7 +548,7 @@ function run(argv) {
       seen.add(token.name);
     }
   } catch (err) {
-    console.error(`eval-kit: ${parseErrorText(err.message)}\nRun eval-kit --help for usage.`);
+    console.error(`eval-kit: ${parseErrorText(err.message, args)}\nRun eval-kit --help for usage.`);
     return EXIT_USAGE;
   }
   const { values: opts, positionals } = parsed;

@@ -615,7 +615,40 @@ def test_approx_p_value_alias_parity():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("df", [0.5, 1, 1.5, 2, 3, 5, 7, 12, 22, 29.4, 30, 35, 99, 100, 1000, 1e4, 1e6])
+@pytest.mark.parametrize(
+    "df",
+    [
+        0.5,
+        1,
+        1.5,
+        2,
+        2.25,
+        3,
+        3.7,
+        5,
+        7,
+        12,
+        22,
+        29.4,
+        30,
+        35,
+        99,
+        100,
+        250,
+        251,
+        500,
+        501,
+        550,
+        551,
+        624,
+        1000,
+        1e4,
+        1e5,
+        100001,
+        1e6,
+        1e300,
+    ],
+)
 def test_t_critical_parity(df):
     """JS inverts its own t CDF; Python uses scipy ppf. Both must match."""
     scipy_exact = sp.t.ppf(0.975, df)
@@ -624,10 +657,10 @@ def test_t_critical_parity(df):
 
 
 @pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
-def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
-    """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
-    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 1e-5
-    at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
+def test_t_critical_at_large_df_holds_scipy_to_1e_15(df):
+    """Past df 250 JS sums the t quantile's expansion in 1/df. Bisection on
+    pValue, which loses about df * eps, was off by 1e-9 at df 1e8, 1e-5 at
+    df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
     assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 
