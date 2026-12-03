@@ -72,6 +72,15 @@ VERDICT_CASES = [
         [0.8, 0.6, 0.9, 0.7, 0.5],
         {"target": 0.1, "paired": True},
     ),
+    ("paired constant baseline", [0.5] * 5, [0.78, 0.81, 0.73, 0.79, 0.76], {"target": 0.05, "paired": True}),
+    ("paired constant variant, regressed", [0.78, 0.81, 0.73, 0.79, 0.76], [0.5] * 5, {"target": 0.05, "paired": True}),
+    ("paired both constant", [0.5] * 5, [0.75] * 5, {"target": 0.05, "paired": True}),
+    (
+        "paired both constant up to rounding",
+        [1, 1.0000000000000011],
+        [1.0000000000000011, 1],
+        {"target": 1e-13, "paired": True},
+    ),
     ("welch constant baseline", [0.1, 0.1, 0.1], [0.2, 0.25, 0.3], {"target": 0.05}),
     ("welch constant variant", [0.2, 0.25, 0.3], [0.1, 0.1, 0.1], {"target": 0.05}),
     ("welch constant baseline, regressed", [0.8] * 5, [0.74, 0.76, 0.72, 0.75, 0.73], {"target": 0.05}),
@@ -115,6 +124,10 @@ EXPECTED = {
     "real but below target": ("improved", "significant"),
     "paired improved": ("improved", "significant"),
     "paired zero spread": ("cant_tell", "zero_spread"),
+    "paired constant baseline": ("improved", "significant"),
+    "paired constant variant, regressed": ("regressed", "significant"),
+    "paired both constant": ("cant_tell", "zero_spread"),
+    "paired both constant up to rounding": ("cant_tell", "zero_spread"),
     "welch constant baseline": ("improved", "significant"),
     "welch constant variant": ("regressed", "significant"),
     "welch constant baseline, regressed": ("regressed", "significant"),
@@ -493,6 +506,49 @@ def test_cli_gate_holds_on_a_constant_arm(scores, base, var, call, code):
     plain_js, plain_py = run_both(args)
     assert plain_js.returncode == plain_py.returncode == 0
     assert plain_js.stdout == plain_py.stdout == py.stdout
+
+
+@pytest.mark.parametrize("objects", [False, True], ids=["arrays with --paired", "objects by id"])
+@pytest.mark.parametrize("case", ["improved", "regressed", "zero_spread"])
+@pytest.mark.parametrize("gate", [False, True], ids=["plain", "gate"])
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_cli_paired_constant_arm_parity(scores, objects, case, gate, as_json):
+    flat = [0.5] * 5
+    varying = [0.78, 0.81, 0.73, 0.79, 0.76]
+    base, var = (varying, flat) if case == "regressed" else (flat, [0.75] * 5 if case == "zero_spread" else varying)
+    if objects:
+        base = {f"item{i}": x for i, x in enumerate(base)}
+        var = {f"item{i}": x for i, x in enumerate(var)}
+    args = ["compare", "--baseline", scores("b.json", base), "--variant", scores("v.json", var), "--target", "0.05"]
+    if not objects:
+        args.append("--paired")
+    if gate:
+        args.append("--gate")
+    if as_json:
+        args.append("--json")
+    js, py = run_both(args)
+    code = 0 if not gate else {"improved": 3, "regressed": 1, "zero_spread": 3}[case]
+    assert (js.returncode, js.stderr) == (py.returncode, py.stderr) == (code, "")
+    if as_json:
+        left, right = json.loads(js.stdout), json.loads(py.stdout)
+        assert list(left) == list(right)
+        for key in left:
+            if isinstance(left[key], float):
+                assert left[key] == pytest.approx(right[key], rel=EXACT, abs=EXACT), key
+            else:
+                assert left[key] == right[key], key
+        assert right["constantArm"] == (
+            None if case == "zero_spread" else "variant" if case == "regressed" else "baseline"
+        )
+        if case == "zero_spread":
+            assert right["effect"] is None
+        else:
+            assert isinstance(right["effect"], float)
+    else:
+        assert js.stdout == py.stdout
+        if case != "zero_spread":
+            assert f"Every {'variant' if case == 'regressed' else 'baseline'} item scored the same" in py.stdout
+            assert "  dz        off-scale" not in py.stdout
 
 
 def test_cli_rounding_tie_matches_to_fixed(scores):

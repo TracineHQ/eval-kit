@@ -155,13 +155,15 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
   is significant but wholly inside the target is `no_change` too (reason `below_target`), so
   `--gate` fails a build only when the 95% CI reaches the target on the bad side. The 95% CI
   makes this stricter than the usual 90% equivalence test.
-- **One constant arm** (every baseline run scored exactly the same) still gets a verdict, since
-  Welch's test only needs spread in one arm. `constantArm` names it and the text output warns:
-  a constant arm is a ceiling or a broken harness, and only you can tell which. A gate can't, so
-  `--gate` exits 3 on a constant arm unless the verdict is `regressed`. A constant baseline
-  leaves Glass's delta with no scale, so the text prints it as off-scale and `--json` reports
-  `effect` as null. Both arms constant, or every paired difference identical, is `cant_tell`
-  (reason `zero_spread`).
+- **One constant arm** (every run or item in one arm scored the same, up to rounding) still gets
+  a verdict, since Welch's test only needs spread in one arm and the paired test only in the
+  differences. `constantArm` names it and the text output warns: a constant arm is a ceiling or
+  a broken harness, and only you can tell which. A gate can't, so `--gate` exits 3 on a constant
+  arm, in either design, unless the verdict is `regressed`. An arm held at a fixed reference
+  score on purpose holds the gate too; to gate on that, read `verdict` from `--json`. Under
+  Welch a constant baseline leaves Glass's delta with no scale, so the text prints it as
+  off-scale and `--json` reports `effect` as null; the paired dz keeps its scale. Both arms
+  constant, or every paired difference identical, is `cant_tell` (reason `zero_spread`).
 - **Zero spread** leaves nothing to estimate uncertainty from, so the text output prints the
   95% CI, p, and effect size as `undefined`. `--json` keeps its shape and reports them as null:
   `ciLo`, `ciHi`, `p`, `effect` and `needed` are all null.
@@ -180,7 +182,7 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
   pilot size it sized from. A spread of 0 (a constant pilot, or `--std 0`) still prints the
   minimum n, 2, with a warning that it is not a plan. In `--json`, `spread: 0` is the signal,
   `nBaseline` and `nVariant` give the pilot size, and `constantArm` names a constant arm of a
-  two-array pilot.
+  two-arm pilot, runs or items.
 - **"Resolving it takes N"** in a `cant_tell` is a different, larger n: at the spread seen so
   far, the 95% CI at N is under half the target on each side, so it cannot span both no change
   and the target. A fresh run at N usually resolves it. One noisier than the first look, common

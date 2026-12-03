@@ -494,8 +494,10 @@ def _compare_text(v: VerdictResult, mean_a: float, mean_b: float) -> str:
         )
     if v.constant_arm is not None:
         mean = mean_a if v.constant_arm == "baseline" else mean_b
+        unit_name = "item" if v.design == "paired" else "run"
         lines.append(
-            f"Every {v.constant_arm} run scored the same ({_fixed(mean, 2)}). That is a ceiling or a broken harness;"
+            f"Every {v.constant_arm} {unit_name} scored the same ({_fixed(mean, 2)}). "
+            "That is a ceiling or a broken harness;"
         )
         lines.append("check which before trusting this verdict.")
     return "\n".join(lines)
@@ -593,7 +595,7 @@ def _run_power(args: Args) -> int:
     paired = args.paired
     what = "baseline std"
     constant: str | None = None  # what had no spread, for the warning
-    constant_arm: str | None = None  # the one constant arm of a two-array pilot
+    constant_arm: str | None = None  # the one constant arm of a two-arm pilot
     n_baseline: int | None = None  # pilot size, None without a pilot
     n_variant: int | None = None
     if args.std is not None:
@@ -615,9 +617,18 @@ def _run_power(args: Args) -> int:
             pilot = paired_t_test(a, b)
             if pilot is None:
                 raise UsageError("the paired pilot needs at least 2 items")
-            spread = pilot.sd_diff
+            sa, sb = descriptive_stats(a), descriptive_stats(b)
+            assert sa is not None and sb is not None
+            # Both arms constant up to rounding is no spread, as in verdict().
+            spread = 0.0 if sa.std == 0 and sb.std == 0 else pilot.sd_diff
             if spread == 0:
                 constant = "Every item moved by exactly the same amount"
+            elif sa.std == 0:
+                constant = f"Every baseline item scored the same ({_fixed(sa.mean, 2)})"
+                constant_arm = "baseline"
+            elif sb.std == 0:
+                constant = f"Every variant item scored the same ({_fixed(sb.mean, 2)})"
+                constant_arm = "variant"
         else:
             if len(a) < 2 or len(b) < 2:
                 raise UsageError("each arm needs at least 2 scores")
@@ -693,7 +704,7 @@ def _run_power(args: Args) -> int:
         f"({what} {_spread_text(spread)}{pilot_size}, 80% power, alpha 0.05)"
     ]
     if constant:
-        lines.append(f"{constant}. That is {'usually' if paired else 'a ceiling or'} a broken harness;")
+        lines.append(f"{constant}. That is {'usually' if spread == 0 and paired else 'a ceiling or'} a broken harness;")
         lines.append(
             f"check {'it' if paired else 'which'} first. With no spread to size from, {n} is the minimum, not a plan."
             if spread == 0

@@ -292,7 +292,8 @@ function compareText(v, sa, sb) {
   }
   if (v.constantArm) {
     const mean = v.constantArm === 'baseline' ? sa.mean : sb.mean;
-    lines.push(`Every ${v.constantArm} run scored the same (${fixed(mean, 2)}). That is a ceiling or a broken harness;`);
+    const unitName = v.design === 'paired' ? 'item' : 'run';
+    lines.push(`Every ${v.constantArm} ${unitName} scored the same (${fixed(mean, 2)}). That is a ceiling or a broken harness;`);
     lines.push('check which before trusting this verdict.');
   }
   return lines.join('\n');
@@ -362,7 +363,7 @@ function runPower(opts) {
   let paired = opts.paired;
   let what = 'baseline std';
   let constant = null; // what had no spread, for the warning
-  let constantArm = null; // the one constant arm of a two-array pilot
+  let constantArm = null; // the one constant arm of a two-arm pilot
   let nBaseline = null; // pilot size, null without a pilot
   let nVariant = null;
   if (opts.std !== undefined) {
@@ -382,8 +383,18 @@ function runPower(opts) {
     if (paired) {
       const r = pairedTTest(pilot.a, pilot.b);
       if (!r) throw new UsageError('the paired pilot needs at least 2 items');
-      spread = r.sdDiff;
+      const sa = stats(pilot.a);
+      const sb = stats(pilot.b);
+      // Both arms constant up to rounding is no spread, as in verdict().
+      spread = sa.std === 0 && sb.std === 0 ? 0 : r.sdDiff;
       if (spread === 0) constant = 'Every item moved by exactly the same amount';
+      else if (sa.std === 0) {
+        constant = `Every baseline item scored the same (${fixed(sa.mean, 2)})`;
+        constantArm = 'baseline';
+      } else if (sb.std === 0) {
+        constant = `Every variant item scored the same (${fixed(sb.mean, 2)})`;
+        constantArm = 'variant';
+      }
     } else {
       if (pilot.a.length < 2 || pilot.b.length < 2) throw new UsageError('each arm needs at least 2 scores');
       const sa = stats(pilot.a);
@@ -434,7 +445,7 @@ function runPower(opts) {
   else if (nBaseline !== null) pilotSize = ` from ${nBaseline} runs`;
   const lines = [`${needed} ${unit} to detect a ${target}-point shift (${what} ${spreadText(spread)}${pilotSize}, 80% power, alpha 0.05)`];
   if (constant) {
-    lines.push(`${constant}. That is ${paired ? 'usually' : 'a ceiling or'} a broken harness;`);
+    lines.push(`${constant}. That is ${spread === 0 && paired ? 'usually' : 'a ceiling or'} a broken harness;`);
     lines.push(
       spread === 0
         ? `check ${paired ? 'it' : 'which'} first. With no spread to size from, ${needed} is the minimum, not a plan.`
