@@ -113,8 +113,8 @@ floats and the threshold cases below. The cross-validation tests hold those floa
   both: every sum of scores is correctly rounded, by Python's `math.fsum` and a port of it in JS,
   and the rest of that arithmetic runs in the same order. The t critical value, p and power are
   not: JS computes them itself, where Python calls scipy, whose precision varies by version. So a
-  CI bound, p or `needed` can differ in its last digits (or print `0.00` against `+0.00`), in
-  more of them as scores grow.
+  CI bound or p can differ in its last digits (or print `0.00` against `+0.00`), in more of them
+  as scores grow, and `needed` can differ when a value sits right at a threshold.
 - Anything decided by comparing a computed number with a threshold can differ when the number
   sits within that difference of it, such as a CI bound against zero or the `--target`, the
   shift against the `--target`, or power against 80%. Then the two CLIs can give a different

@@ -192,8 +192,8 @@ null.
 
 For code that needs the numbers, `${CLAUDE_PLUGIN_ROOT}/js/lib/stats.mjs` exports `verdict` (the
 CLI's decision on scores that are not all 0 or 1) and the functions under it: `welchTTest`,
-`pairedTTest`, `stats`, `requiredN`, `requiredNPaired`, `pValue`, `tCritical`, `exactSum`. Their
-`diff` is baseline minus variant, the opposite sign of the CLI's shift.
+`pairedTTest`, `stats`, `requiredN`, `requiredNPaired`, `pValue`, `tCritical`, `exactSum`. The
+t-tests' `diff` is baseline minus variant, the opposite sign of the CLI's shift.
 
 `verdict` does not refuse pass/fail scores the way the CLI does: on all-0/1 data it runs a t-test
 and can call a change the CLI refuses. Check for 0/1 data before calling it, and report that data
