@@ -76,8 +76,8 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
-error, 3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input, output or
+internal error, 3 cant_tell or a constant arm (--gate).
 """
 
 # verdict() field names in the JSON contract shared with the JS CLI.
