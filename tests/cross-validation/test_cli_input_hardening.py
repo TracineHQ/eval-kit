@@ -275,18 +275,14 @@ def test_cli_drops_errors_when_stderr_is_closed_in_both(tmp_path):
             assert (r.returncode, r.stdout) == (2, ""), (cmd, args)
 
 
-def test_cli_keeps_the_gate_code_when_the_reader_leaves_in_both(tmp_path):
-    """Regression: when the reader of stdout had already left (eval-kit ... |
-    head), the Python CLI hit BrokenPipeError and exited 120 with a traceback.
-    Node drops the write and keeps the exit code; so does Python now."""
+def test_cli_keeps_the_gate_code_when_stdout_is_closed_in_both(tmp_path):
+    """stdout closed at startup (>&-) asks for no output; no write fails. Node
+    reopens fd 1 on /dev/null and Python drops the text, and both keep the
+    verdict's code. A write that fails, including to a pipe whose reader left,
+    exits 2: test_verdict_and_cli.py covers those."""
     low, high = _raw(tmp_path, "low.json", GATE_LOW), _raw(tmp_path, "high.json", GATE_HIGH)
     for base, var, extra, code in [(low, high, [], 0), (high, low, [], 1), (low, high, ["--json"], 0)]:
         args = ["compare", "--baseline", base, "--variant", var, "--target", "3", "--gate", *extra]
         for cmd in CLIS.values():
-            read, write = os.pipe()
-            os.close(read)
-            try:
-                r = subprocess.run(cmd + args, stdout=write, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
-            finally:
-                os.close(write)
+            r = closed(1, cmd + args, stderr=subprocess.PIPE)
             assert (r.returncode, r.stderr) == (code, b""), (cmd, args)

@@ -9,7 +9,8 @@
  * Licensed under the Apache License, Version 2.0.
  */
 
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, writeSync } from 'node:fs';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { stats, pairedTTest, requiredN, requiredNPaired, verdict } from './lib/stats.mjs';
@@ -90,6 +91,48 @@ const READ_ERRORS = {
   ELOOP: 'Too many levels of symbolic links',
   ENAMETOOLONG: 'File name too long',
 };
+
+// The same for failed writes. Anything else prints its errno name.
+const WRITE_ERRORS = {
+  ENOSPC: 'No space left on device',
+  EPIPE: 'Broken pipe',
+  EBADF: 'Bad file descriptor',
+  EIO: 'Input/output error',
+  EFBIG: 'File too large',
+  EDQUOT: 'Disk quota exceeded',
+};
+
+// libuv has no name for some errnos (EDQUOT) and calls them UNKNOWN; take
+// the platform's name for the number, as Python's errno.errorcode does.
+const ERRNO = constants.errno;
+const errnoName = (err) =>
+  (err.code === 'UNKNOWN' ? Object.keys(ERRNO).find((name) => ERRNO[name] === -err.errno) : err.code) ?? err.code;
+
+// stdout did not take all of the output. A gate must not pass on a verdict
+// nobody received, so this exits 2, like any error that leaves no verdict.
+class OutputError extends Error {}
+
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+// Write text and a newline to stdout, every byte, or throw OutputError.
+// console.log drops a failed write, and on a file a short one too, so the
+// exit code would claim a verdict that never arrived. A full pipe that
+// something sharing it left non-blocking (EAGAIN) is waited out, not failed.
+function say(text) {
+  const data = Buffer.from(`${text}\n`, 'utf8');
+  let at = 0;
+  while (at < data.length) {
+    try {
+      at += writeSync(1, data, at);
+    } catch (err) {
+      if (err.code !== 'EAGAIN') {
+        const name = errnoName(err);
+        throw new OutputError(`cannot write stdout: ${WRITE_ERRORS[name] ?? name}`);
+      }
+      Atomics.wait(pause, 0, 0, 5);
+    }
+  }
+}
 
 // An id as messages print it: quoted, with backslash, quote and C0/C1 control
 // characters escaped, so an id cannot forge a line or reach the terminal as
@@ -321,8 +364,8 @@ function runCompare(opts) {
     throw new UsageError('the scores are out of range for double precision; rescale them');
   }
   if (v.needed !== null && !(v.needed <= Number.MAX_SAFE_INTEGER)) throw new UsageError('--target is too small for this spread: the run count is too large to compute');
-  if (opts.json) console.log(JSON.stringify(v, null, 2));
-  else console.log(compareText(v, sa, sb));
+  if (opts.json) say(JSON.stringify(v, null, 2));
+  else say(compareText(v, sa, sb));
 
   if (!opts.gate) return EXIT_OK;
   if (v.verdict === 'regressed') return EXIT_REGRESSED;
@@ -419,7 +462,7 @@ function runPower(opts) {
   if (!(needed <= Number.MAX_SAFE_INTEGER)) throw new UsageError('--target is too small for this spread: the run count is too large to compute');
   const design = paired ? 'paired' : 'welch';
   if (opts.json) {
-    console.log(JSON.stringify({ design, target, spread, needed, nBaseline, nVariant, constantArm }, null, 2));
+    say(JSON.stringify({ design, target, spread, needed, nBaseline, nVariant, constantArm }, null, 2));
     return EXIT_OK;
   }
   const unit = paired ? 'items' : 'runs per arm';
@@ -438,7 +481,7 @@ function runPower(opts) {
         : 'check which before trusting this number.',
     );
   }
-  console.log(lines.join('\n'));
+  say(lines.join('\n'));
   return EXIT_OK;
 }
 
@@ -500,8 +543,8 @@ function attachNegativeValues(argv) {
 export function main(argv) {
   try {
     return run(argv);
-  } catch {
-    console.error(INTERNAL_ERROR);
+  } catch (err) {
+    console.error(err instanceof OutputError ? `eval-kit: ${err.message}` : INTERNAL_ERROR);
     return EXIT_USAGE;
   }
 }
@@ -553,11 +596,11 @@ function run(argv) {
   }
   const { values: opts, positionals } = parsed;
   if (opts.version) {
-    console.log(VERSION);
+    say(VERSION);
     return EXIT_OK;
   }
   if (opts.help || positionals.length === 0) {
-    console.log(HELP);
+    say(HELP);
     return opts.help ? EXIT_OK : EXIT_USAGE;
   }
   try {

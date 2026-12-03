@@ -695,11 +695,11 @@ GATE_LOW = [70.1, 71.4, 69.0, 72.5, 70.3, 71.1]
 GATE_HIGH = [80.1, 81.4, 79.0, 82.5, 80.3, 81.1]
 
 
-@pytest.mark.parametrize(("base", "var", "code"), [(GATE_LOW, GATE_HIGH, 0), (GATE_HIGH, GATE_LOW, 1)])
-def test_cli_keeps_the_gate_code_when_the_reader_leaves(score_file, base, var, code):
+@pytest.mark.parametrize(("base", "var"), [(GATE_LOW, GATE_HIGH), (GATE_HIGH, GATE_LOW)])
+def test_cli_exits_2_when_the_reader_leaves(score_file, base, var):
     # Regression: writing to a pipe whose reader had left raised BrokenPipeError,
-    # and the CLI exited 120 with a traceback. Node drops the write and keeps
-    # the exit code.
+    # and the CLI exited 120 with a traceback; 0.3.0 dropped the write and kept
+    # the verdict's code, so --gate passed on a verdict nobody received.
     args = ["compare", "--baseline", score_file(base), "--variant", score_file(var), "--target", "3", "--gate"]
     for extra in ([], ["--json"]):
         read, write = os.pipe()
@@ -708,7 +708,18 @@ def test_cli_keeps_the_gate_code_when_the_reader_leaves(score_file, base, var, c
             r = subprocess.run([sys.executable, "-m", "eval_kit", *args, *extra], stdout=write, stderr=subprocess.PIPE)
         finally:
             os.close(write)
-        assert (r.returncode, r.stderr) == (code, b"")
+        assert (r.returncode, r.stderr) == (2, b"eval-kit: cannot write stdout: Broken pipe\n")
+
+
+def test_cli_exits_2_with_one_line_when_stdout_cannot_be_written(score_file):
+    # Regression: a failed write was dropped, so --gate exited with the
+    # verdict's code (0 here, improved) and left the output empty. A write to
+    # a read-only fd fails with EBADF.
+    base, vari, sink = score_file(GATE_LOW), score_file(GATE_HIGH), score_file([])
+    for args in (["compare", "--baseline", base, "--variant", vari, "--target", "3", "--gate"], ["--version"]):
+        with open(sink, "rb") as stdout:
+            r = subprocess.run([sys.executable, "-m", "eval_kit", *args], stdout=stdout, stderr=subprocess.PIPE)
+        assert (r.returncode, r.stderr) == (2, b"eval-kit: cannot write stdout: Bad file descriptor\n"), args
 
 
 @pytest.fixture

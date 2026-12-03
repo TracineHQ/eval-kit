@@ -16,10 +16,12 @@ import json
 import math
 import os
 import random
+import signal
 import statistics
 import subprocess
 import sys
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -947,7 +949,7 @@ def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
     js_wrapper = tmp_path / "broken.mjs"
     js_wrapper.write_text(
         f"import {{ main }} from {json.dumps(JS_CLI.as_uri())};\n"
-        "console.log = () => { throw new Error('injected'); };\n"
+        "Buffer.from = () => { throw new Error('injected'); };\n"
         "process.exitCode = main(process.argv.slice(2));\n"
     )
     py_wrapper = tmp_path / "broken.py"
@@ -977,30 +979,121 @@ def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
         assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == (2, "", expected)
 
 
-@pytest.mark.parametrize(
-    ("base", "var", "code"),
-    [
-        ([70.1, 71.4, 69.0, 72.5, 70.3, 71.1], [80.1, 81.4, 79.0, 82.5, 80.3, 81.1], 0),
-        ([80.1, 81.4, 79.0, 82.5, 80.3, 81.1], [70.1, 71.4, 69.0, 72.5, 70.3, 71.1], 1),
-        ([80, 85, 78, 90, 83], [82, 88, 79, 93, 84], 3),
-    ],
-)
-def test_cli_keeps_the_exit_code_when_stdout_cannot_be_written(scores, tmp_path, base, var, code):
-    """A write to stdout that fails with anything but EPIPE, such as a full
-    disk or a read-only fd, drops the output in both CLIs and keeps the exit
-    code, as Node's console does. Python reported an internal error and
-    exited 120."""
-    files = ["--baseline", scores("b.json", base), "--variant", scores("v.json", var)]
-    gate = ["compare", *files, "--target", "3", "--gate"]
-    sink = tmp_path / "read-only"
-    sink.write_bytes(b"")
-    for argv, expected in ((gate, code), (gate + ["--json"], code), (["--version"], 0)):
-        results = []
-        for cmd in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"]):
-            with sink.open("rb") as stdout:  # a write to a read-only fd fails with EBADF
-                r = subprocess.run(cmd + argv, stdout=stdout, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
-            results.append((r.returncode, r.stderr))
-        assert results[0] == results[1] == (expected, b""), argv
+# ---------------------------------------------------------------------------
+# Failed writes
+# ---------------------------------------------------------------------------
+
+CLIS = {"js": ["node", str(JS_CLI)], "py": [sys.executable, "-m", "eval_kit"]}
+GATE_LOW = [70.1, 71.4, 69.0, 72.5, 70.3, 71.1]
+GATE_HIGH = [80.1, 81.4, 79.0, 82.5, 80.3, 81.1]
+PRINTING = ["improved", "regressed", "cant_tell", "json", "power", "power json", "help", "version", "no command"]
+FAILED_WRITE = {
+    "read-only fd": "Bad file descriptor",
+    "closed pipe": "Broken pipe",
+    "/dev/full": "No space left on device",
+}
+SINKS = [
+    "read-only fd",
+    "closed pipe",
+    pytest.param("/dev/full", marks=pytest.mark.skipif(not os.path.exists("/dev/full"), reason="no /dev/full")),
+]
+
+
+def printing_command(scores: Any, name: str) -> list[str]:
+    """argv for each command that prints to stdout. When the write succeeds,
+    improved, json, power, power json, help and version exit 0, regressed 1,
+    cant_tell 3, and no command 2 (it prints the help)."""
+    low, high = scores("low.json", GATE_LOW), scores("high.json", GATE_HIGH)
+    flat, flat_up = scores("cb.json", [80, 85, 78, 90, 83]), scores("cv.json", [82, 88, 79, 93, 84])
+    gate = ["--target", "3", "--gate"]
+    return {
+        "improved": ["compare", "--baseline", low, "--variant", high, *gate],
+        "regressed": ["compare", "--baseline", high, "--variant", low, *gate],
+        "cant_tell": ["compare", "--baseline", flat, "--variant", flat_up, *gate],
+        "json": ["compare", "--baseline", low, "--variant", high, *gate, "--json"],
+        "power": ["power", "--std", "8", "--target", "5"],
+        "power json": ["power", "--std", "8", "--target", "5", "--json"],
+        "help": ["--help"],
+        "version": ["--version"],
+        "no command": [],
+    }[name]
+
+
+@contextlib.contextmanager
+def failing_fd(sink: str, tmp_path: Path) -> Iterator[int]:
+    """A file descriptor that every write fails on, with the reason in FAILED_WRITE."""
+    if sink == "read-only fd":
+        path = tmp_path / "read-only"
+        path.write_bytes(b"")
+        fd = os.open(path, os.O_RDONLY)  # EBADF
+    elif sink == "closed pipe":
+        read, fd = os.pipe()
+        os.close(read)  # the reader left: EPIPE
+    else:
+        fd = os.open(sink, os.O_WRONLY)  # /dev/full: ENOSPC
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file descriptors")
+@pytest.mark.parametrize("sink", SINKS)
+@pytest.mark.parametrize("command", PRINTING)
+def test_cli_exits_2_when_stdout_cannot_be_written(scores, tmp_path: Path, command: str, sink: str) -> None:
+    """A write to stdout that fails (a full disk, a reader that left, a
+    read-only fd) exits 2 in both CLIs, whatever the verdict, with one line
+    naming the reason. Both used to drop the output and keep the verdict's
+    code, so --gate passed on a verdict nobody received."""
+    argv = printing_command(scores, command)
+    expected = (2, f"eval-kit: cannot write stdout: {FAILED_WRITE[sink]}\n".encode())
+    for cmd in CLIS.values():
+        with failing_fd(sink, tmp_path) as fd:
+            r = subprocess.run(cmd + argv, stdout=fd, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+        assert (r.returncode, r.stderr) == expected, cmd
+
+
+def limit_file_size() -> None:
+    """Cap files at 100 bytes. Ignoring SIGXFSZ makes the write past the cap
+    fail with EFBIG instead of killing the process; exec keeps the ignore."""
+    import resource  # POSIX only
+
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (100, 100))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX resource limits")
+@pytest.mark.parametrize("command", ["improved", "json", "power json", "help"])
+def test_cli_exits_2_when_stdout_takes_only_part_of_the_output(scores, tmp_path: Path, command: str) -> None:
+    """A file that takes only part of the output, as a disk that fills
+    mid-write does (here a 100-byte file size limit), gets a short write and
+    then a failed one. Both CLIs exit 2 with the reason, and the file holds the
+    first 100 bytes. Both exited 0 with those 100 bytes: the JS CLI never saw
+    the short write, since Node's file stdout ignores the count."""
+    argv = printing_command(scores, command)
+    whole = subprocess.run(CLIS["js"] + argv, capture_output=True, cwd=REPO, timeout=60).stdout
+    assert len(whole) > 100
+    out = tmp_path / "out"
+    for cmd in CLIS.values():
+        with out.open("wb") as sink:
+            r = subprocess.run(
+                cmd + argv, stdout=sink, stderr=subprocess.PIPE, preexec_fn=limit_file_size, cwd=REPO, timeout=60
+            )
+        reason = b"eval-kit: cannot write stdout: File too large\n"
+        assert (r.returncode, r.stderr, out.read_bytes()) == (2, reason, whole[:100]), cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file descriptors")
+@pytest.mark.parametrize("sink", SINKS)
+def test_cli_exits_2_when_stderr_cannot_be_written(tmp_path: Path, sink: str) -> None:
+    """Only errors, which exit 2, write to stderr. When stderr fails too, the
+    message is dropped, as there is nowhere left to report it: the code stays
+    2 and stdout stays empty. With both streams failing, --version exits 2."""
+    for cmd in CLIS.values():
+        with failing_fd(sink, tmp_path) as fd:
+            usage = subprocess.run(cmd + ["compare", "--nope"], stdout=subprocess.PIPE, stderr=fd, cwd=REPO, timeout=60)
+            both = subprocess.run(cmd + ["--version"], stdout=fd, stderr=fd, cwd=REPO, timeout=60)
+        assert (usage.returncode, usage.stdout, both.returncode) == (2, b"", 2), cmd
 
 
 def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str) -> tuple[int, bytes, bytes]:
