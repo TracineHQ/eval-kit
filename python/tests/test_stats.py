@@ -634,6 +634,31 @@ def test_verdict_tests_one_constant_arm_and_names_it():
     assert verdict(BASE, [x + 1 for x in BASE], 3).constant_arm is None
 
 
+def test_verdict_names_a_constant_paired_arm_and_keeps_dz():
+    # Paired differences still have spread when just one arm is constant.
+    base = [0.5] * 5
+    vari = [0.78, 0.81, 0.73, 0.79, 0.76]
+    up = verdict(base, vari, 0.05, paired=True)
+    assert (up.verdict, up.constant_arm, up.effect_name) == ("improved", "baseline", "dz")
+    assert up.effect is not None and math.isfinite(up.effect) and up.effect > 0
+    down = verdict(vari, base, 0.05, paired=True)
+    assert (down.verdict, down.constant_arm, down.effect_name) == ("regressed", "variant", "dz")
+    assert down.effect is not None and math.isfinite(down.effect) and down.effect > 0
+    flat = verdict(base, [0.75] * 5, 0.05, paired=True)
+    assert (flat.verdict, flat.reason, flat.constant_arm, flat.effect) == ("cant_tell", "zero_spread", None, None)
+    assert verdict([0.3, 0.3, 0.1 + 0.2], [0.4, 0.5, 0.6], 0.05, paired=True).constant_arm == "baseline"
+    # Both arms constant up to rounding: the differences keep a rounding-sized
+    # spread, which is no spread either.
+    dust = verdict([1, 1.0000000000000011], [1.0000000000000011, 1], 1e-13, paired=True)
+    assert (dust.verdict, dust.reason, dust.constant_arm, dust.spread, dust.effect) == (
+        "cant_tell",
+        "zero_spread",
+        None,
+        0,
+        None,
+    )
+
+
 def test_verdict_reports_the_effect_as_none_when_there_is_no_spread_to_scale_it_by():
     # Regression: 0.1.x reported Glass's delta sentinel, 99 (or 0), as the effect.
     base = verdict([0.8, 0.8, 0.8, 0.8, 0.8], [0.84, 0.79, 0.86, 0.83, 0.81], 0.03)
@@ -921,6 +946,20 @@ def test_cli_power_warns_when_there_is_no_spread_to_size_from(cli, cli_json, sco
         "Every baseline run scored the same (0.80). That is a ceiling or a broken harness;",
         "check which before trusting this number.",
     ]
+    _, out, _ = cli(
+        "power",
+        "--baseline",
+        score_file([0.5] * 5),
+        "--variant",
+        score_file([0.78, 0.81, 0.73, 0.79, 0.76]),
+        "--target",
+        "0.05",
+        "--paired",
+    )
+    assert out.rstrip().split("\n")[1:] == [
+        "Every baseline item scored the same (0.50). That is a ceiling or a broken harness;",
+        "check which before trusting this number.",
+    ]
     # --json prints no warning; spread 0 is the signal there.
     assert cli_json("power", "--std", "0", "--target", "3") == {
         "design": "welch",
@@ -931,6 +970,42 @@ def test_cli_power_warns_when_there_is_no_spread_to_size_from(cli, cli_json, sco
         "nVariant": None,
         "constantArm": None,
     }
+    assert (
+        cli_json(
+            "power",
+            "--baseline",
+            score_file([0.5] * 5),
+            "--variant",
+            score_file([0.78, 0.81, 0.73, 0.79, 0.76]),
+            "--target",
+            "0.05",
+            "--paired",
+        )["constantArm"]
+        == "baseline"
+    )
+    # Constant up to rounding counts as constant, as in verdict().
+    near = cli_json(
+        "power",
+        "--baseline",
+        score_file([0.3, 0.3, 0.1 + 0.2]),
+        "--variant",
+        score_file([0.78, 0.81, 0.73]),
+        "--target",
+        "0.05",
+        "--paired",
+    )
+    assert near["constantArm"] == "baseline"
+    dust = cli_json(
+        "power",
+        "--baseline",
+        score_file([1, 1.0000000000000011]),
+        "--variant",
+        score_file([1.0000000000000011, 1]),
+        "--target",
+        "1e-13",
+        "--paired",
+    )
+    assert (dust["spread"], dust["needed"], dust["constantArm"]) == (0, 2, None)
 
 
 def test_cli_power_refuses_a_lone_object_pilot(cli, cli_json, score_file):
