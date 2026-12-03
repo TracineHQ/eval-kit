@@ -189,17 +189,13 @@ source on `power`, and an empty `--baseline` or `--variant` on `power`.
 - The README's `power` bullet now says its n is for detection. A run gated with `--gate` needs
   the larger resolving n that `compare` reports (`needed` in `--json`): at the `power` n an
   unchanged build still comes back `cant_tell`, exit 3, about a third of the time.
-- The README's claim that both CLIs print the same text, errors and exit codes now names the
-  known exceptions. Python cannot start when stdin is a directory and exits 1, where the JS CLI
-  exits 2 (or runs, when no arm reads stdin). Python reads a score path with a trailing slash
-  that JS refuses. The computed numbers can differ slightly, since JS finds the t critical value
-  by bisection where Python calls scipy, and the two sum scores in a different order. So a
-  printed number can differ in its last digit, and anything decided by comparing a computed
-  number with a threshold (zero, the `--target`, 80% power) can differ when the number sits that
-  close to it: the verdict, the exit code, a run count or a line of text. Uncommon read errors
-  and a few odd inputs get different error text with the same exit code, and a non-blocking
-  stdin can change the exit code. It also says the tests hold `--json` floats to 1e-9 only on
-  scores of everyday size.
+- The README no longer says the two CLIs always print identical text, errors and exit codes. It
+  says they are built to, and where they can differ: the last digits of computed numbers;
+  anything decided by comparing a computed number with a threshold (zero, the `--target`, 80%
+  power) when the number sits that close to it, which can change the verdict, the exit code, a
+  run count or a line of text; and unusual inputs, such as a score path ending in `/` or a
+  directory as stdin, which can change the error text or the exit code. It also says the tests
+  hold `--json` floats to 1e-9 only on scores of everyday size.
 
 ## [0.2.0] - 2026-10-15
 

@@ -104,30 +104,24 @@ print(required_n(descriptive_stats(baseline).std, 5))
 ## Command line
 
 `node js/cli.mjs`, or `eval-kit` from the Python package; the Claude Code skill runs it for every
-number. Both print identical text, errors, and exit codes; `--json` output matches in every key
-and token except the last digits of computed floats, which the cross-validation tests hold to
-1e-9 (relative or absolute, whichever is looser) on scores of everyday size. Known exceptions:
+number. The two are built to print the same text, errors and exit codes, and CI compares them on
+a wide set of inputs. `--json` output has the same keys and tokens apart from computed floats,
+which the cross-validation tests hold to 1e-9 (relative or absolute, whichever is looser) on
+scores of everyday size. Where they can differ:
 
-- Python cannot start when stdin is a directory (`< somedir`), even if no arm reads it, and
-  exits 1, which `--gate` reads as regressed.
-- A score path with a trailing slash (`base.json/`) is an error in JS (exit 2); Python reads
-  `base.json`.
-- The computed numbers can differ slightly. JS finds the t critical value by bisection, where
-  Python calls scipy, whose precision varies by version, and the two sum scores in a different
-  order. So a printed number can differ in its last digit (or print `0.00` against `+0.00`),
-  more often as scores grow. A float in `--json` can differ in its last digits, and in more of
-  them when it lands near zero from large scores, as a CI bound can.
+- Computed numbers. JS computes the t critical value, p and power itself, where Python calls
+  scipy, whose precision varies by version, and the two round some arithmetic differently. So a
+  printed number can differ in its last digits (or print `0.00` against `+0.00`), in more of them
+  as scores grow.
 - Anything decided by comparing a computed number with a threshold can differ when the number
   sits within that difference of it, such as a CI bound against zero or the `--target`, the
   shift against the `--target`, or power against 80%. Then the two CLIs can give a different
   verdict, exit code, run count (`needed` in `--json`) or line of text, in the text output and
   `--json` alike.
-- The error text, not the exit code, differs for a flag with a negative value after `--`, a
-  path that is not valid UTF-8, and a score file that fails to read for any reason but a missing
-  file, EACCES, a directory, ENOTDIR, ELOOP or a name too long. For the others (a socket,
-  `/dev/tty` with no terminal, EPERM), JS prints the error code and Python the OS's message.
-- With stdin a non-blocking pipe, JS stops with EAGAIN (exit 2). Python reads what the pipe
-  already holds, so when that is the whole array it runs and exits with the verdict's code.
+- Unusual inputs. Error text can differ for uncommon read errors and odd option spellings, and
+  some inputs change the exit code too, including a score path ending in `/`, a path that is not
+  valid UTF-8, a score file over 512 MiB, a directory as stdin, stdout or stderr, a non-blocking
+  stdin, and odd flag forms such as `-h-`.
 
 With `base.json` as `[80.1, 82.4, 79.0, 83.5]` and `new.json` as `[83.9, 81.2, 86.0, 84.7]`:
 
