@@ -606,8 +606,8 @@ def test_readme_hero_is_the_example_output():
 
 def test_readme_cli_example_is_real_output(tmp_path):
     readme = (REPO / "README.md").read_text()
-    data = re.search(r"`base.json` as `(\[.*?\])` and `new.json` as `(\[.*?\])`", readme)
-    assert data, "README must show the data behind its CLI example"
+    data = re.search(r"printf '(\[.*?\])' > base\.json\nprintf '(\[.*?\])' > new\.json\n", readme)
+    assert data, "README must create the files behind its CLI example"
     key = {
         "command": "compare",
         "baseline": json.loads(data.group(1)),

@@ -73,7 +73,8 @@ the paired design, so give a small pilot of both arms on the same items, or `--s
 `spread` of an earlier paired `compare --json`. Running 3 versus 3 and testing afterward usually
 wastes the runs.
 
-`power` is exact (noncentral t, 80% power, alpha 0.05) and already per arm. From a baseline alone
+`power` is exact (noncentral t, 80% power, alpha 0.05) and already per arm. Past 1e8 runs per arm
+it gives the z value, within 1e-5 of exact. From a baseline alone
 it assumes the variant's spread matches the baseline's, so treat it as a floor when the variant
 may be noisier; a two-array pilot of runs sizes from the pooled std of both arms instead.
 If `power` warns that there is no spread to size from, its n is the minimum, not a plan: check
