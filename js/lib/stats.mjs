@@ -178,8 +178,10 @@ function smallDfTCritical(df) {
  * the next term, g5, within about 3e-15. g5 was checked against a high-precision
  * reference: with it the remaining error falls as 1/df^6, as the next term should.
  * It never rises from one whole-number df to the next, nor anywhere past df 250,
- * where every term is positive. Below that, pValue's rounding can make it rise by
- * a few 1e-14 between adjacent doubles.
+ * where every term is positive. Below that, pValue's rounding can make it rise
+ * between adjacent doubles: by a few 1e-14 for df >= 1, and below df 1, where the
+ * bisection magnifies that rounding by about 1/df, by up to about 1e-13 of its value
+ * just above df 0.02. The step where it switches to the expansion is no larger.
  * Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom

@@ -123,8 +123,8 @@ _LN_20 = 2.995732273553991
 
 def _small_df_t_critical(df: float) -> float:
     """Below df 0.02, the same inversion of the t tail's leading term as JS's
-    smallDfTCritical, whose comment derives it. scipy's inverse fails here: it stops
-    at 1e100 below about df 0.013 (scipy 1.13) or near 1e152 below df 0.0085 (1.18)."""
+    smallDfTCritical, whose comment derives it. scipy's inverse fails further down: it
+    stops at 1e100 below about df 0.013 (scipy 1.13) or near 1e152 below df 0.0085 (1.18)."""
     # The exact quantile passes the largest double between this df and the double below it.
     if df < 0.004200348367595724:
         return inf

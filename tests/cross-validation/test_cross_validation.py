@@ -665,10 +665,10 @@ def test_t_critical_below_df_1_holds_scipy(df):
 
 
 def test_t_critical_below_df_0_02_is_the_same_in_both_bindings():
-    """Below df 0.02 scipy's inverse fails (1e100 below about df 0.013 on scipy 1.13,
-    near 1e152 below df 0.0085 on 1.18), so both bindings invert the t tail's leading
-    term the same way. They differ by at most a rounding of ln t, about 1e-13, and
-    agree on where the quantile passes the largest double."""
+    """scipy's inverse fails at small df (1e100 below about df 0.013 on scipy 1.13, near
+    1e152 below df 0.0085 on 1.18), so below df 0.02 both bindings invert the t tail's
+    leading term the same way. They differ by at most a rounding of ln t, about 1e-13,
+    and agree on where the quantile passes the largest double."""
     for df in [0.019999999999999997, 0.015, 0.01, 0.008, 0.005, 0.0043, 0.004200348367595724]:
         assert run_js("tCritical", df) == pytest.approx(t_critical(df), rel=1e-12)
     for df in [0.004200348367595723, 1e-320, 5e-324]:

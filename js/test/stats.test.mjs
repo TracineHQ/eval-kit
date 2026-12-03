@@ -427,13 +427,16 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
 });
 
 test('tCritical() finds the quantile below df 0.02, where squaring t used to overflow', () => {
-  // A 95-digit Decimal incomplete-beta reference: scipy's own inverse fails here.
+  // Two independently built Decimal references agree on these; scipy's inverse fails below about
+  // df 0.013. Holding the value just below the switch to 1e-13 pins the series through
+  // its a^8 term.
   for (const [df, expected] of [
+    [0.019999999999999997, 8.026113906397507e63],
     [0.008, 1.9084681959631213e161],
     [0.005, 5.6930352325670096e258],
     [0.0043, 1.2066604060334155e301],
   ]) {
-    assert.ok(Math.abs(tCritical(df) / expected - 1) < 1e-12, `df=${df}`);
+    assert.ok(Math.abs(tCritical(df) / expected - 1) < 1e-13, `df=${df}`);
   }
 });
 
