@@ -656,6 +656,26 @@ def test_t_critical_parity(df):
     assert run_js("tCritical", df) == pytest.approx(scipy_exact, abs=EXACT)
 
 
+@pytest.mark.parametrize("df", [0.5, 0.1, 0.05, 0.02])
+def test_t_critical_below_df_1_holds_scipy(df):
+    """From df 0.02 to 1 both bindings agree with scipy; its values grow past 1e63."""
+    scipy_exact = sp.t.ppf(0.975, df)
+    assert t_critical(df) == pytest.approx(scipy_exact, rel=EXACT)
+    assert run_js("tCritical", df) == pytest.approx(scipy_exact, rel=EXACT)
+
+
+def test_t_critical_below_df_0_02_is_the_same_in_both_bindings():
+    """Below df 0.02 scipy's inverse fails (1e100 below about df 0.013 on scipy 1.13,
+    near 1e152 below df 0.0085 on 1.18), so both bindings invert the t tail's leading
+    term the same way. They differ by at most a rounding of ln t, about 1e-13, and
+    agree on where the quantile passes the largest double."""
+    for df in [0.019999999999999997, 0.015, 0.01, 0.008, 0.005, 0.0043, 0.004200348367595724]:
+        assert run_js("tCritical", df) == pytest.approx(t_critical(df), rel=1e-12)
+    for df in [0.004200348367595723, 1e-320, 5e-324]:
+        assert run_js("tCritical", df) == math.inf
+        assert t_critical(df) == math.inf
+
+
 @pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
 def test_t_critical_at_large_df_holds_scipy_to_1e_15(df):
     """Past df 250 JS sums the t quantile's expansion in 1/df. Bisection on

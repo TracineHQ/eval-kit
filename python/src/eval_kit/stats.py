@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import ceil, copysign, hypot, inf, isfinite, sqrt
+from math import ceil, copysign, exp, hypot, inf, isfinite, log, sqrt
 from typing import Literal
 
 import numpy as np
@@ -110,13 +110,45 @@ class PairedResult:
     n: int
 
 
+# Below this df, t_critical inverts the leading term of the t tail, as JS's tCritical does.
+SMALL_DF = 0.02
+# zeta(n) for n = 2..9, and ln 20 = -ln(0.05), for _small_df_t_critical.
+_ZETA = (
+    0.0, 0.0, 1.6449340668482264, 1.2020569031595942, 1.0823232337111381, 1.03692775514337,
+    1.0173430619844492, 1.008349277381923, 1.0040773561979444, 1.0020083928260821,
+)  # fmt: skip
+_LN_2 = 0.6931471805599453
+_LN_20 = 2.995732273553991
+
+
+def _small_df_t_critical(df: float) -> float:
+    """Below df 0.02, the same inversion of the t tail's leading term as JS's
+    smallDfTCritical, whose comment derives it. scipy's inverse fails here: it stops
+    at 1e100 below about df 0.013 (scipy 1.13) or near 1e152 below df 0.0085 (1.18)."""
+    # The exact quantile passes the largest double between this df and the double below it.
+    if df < 0.004200348367595724:
+        return inf
+    a = df / 2
+    terms = 0.0
+    for n in range(9, 1, -1):
+        terms = (terms + (-1 if n % 2 else 1) * (2 - 2**n) * _ZETA[n] / n) * a
+    log_a_beta = 2 * a * _LN_2 + terms * a
+    try:
+        return exp((_LN_20 - log_a_beta) / df + log(df) / 2)
+    except OverflowError:  # math.exp raises where JS's Math.exp gives Infinity
+        return inf
+
+
 def t_critical(df: float) -> float:
     """t-critical value for 95% CI (two-tailed, alpha=0.05).
 
-    Uses scipy's inverse t-CDF, whose precision varies by scipy version.
+    Below df 0.02 it inverts the t tail's leading term, as JS does; elsewhere it is
+    scipy's inverse t-CDF, whose precision varies by scipy version.
     """
     if df <= 0:
         return 0.0
+    if df < SMALL_DF:
+        return _small_df_t_critical(df)
     return float(sp.t.ppf(0.975, df))
 
 

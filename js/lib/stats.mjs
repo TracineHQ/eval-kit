@@ -140,10 +140,40 @@ export function pValue(absT, df) {
  */
 export const approxPValue = pValue;
 
+// Below this df, tCritical inverts the leading term of the t tail, as Python's t_critical does.
+const SMALL_DF = 0.02;
+// zeta(n) for n = 2..9, and ln 20 = -ln(0.05), for smallDfTCritical.
+const ZETA = [
+  0, 0, 1.6449340668482264, 1.2020569031595942, 1.0823232337111381, 1.03692775514337,
+  1.0173430619844492, 1.008349277381923, 1.0040773561979444, 1.0020083928260821,
+];
+const LN_20 = 2.995732273553991;
+
+// Below df 0.02 the 95% t quantile is past 1e63, so the t tail
+// I_{df/(df+t^2)}(df/2, 1/2) equals its leading term, x^a / (a B(a, 1/2)), to far
+// below double precision. Inverting it gives ln t = (ln 20 - ln(a B)) / df + ln(df) / 2,
+// with ln(a B(a, 1/2)) from its series in a = df/2, which logGamma would lose to
+// cancellation. It holds a high-precision reference to 3e-14 at df 0.008, 0.005 and 0.0043;
+// rounding ln t, which reaches about 710, limits it to about 1e-13 anywhere.
+function smallDfTCritical(df) {
+  // The exact quantile passes Number.MAX_VALUE between this df and the double below it.
+  if (df < 0.004200348367595724) return Infinity;
+  const a = df / 2;
+  let terms = 0;
+  for (let n = 9; n >= 2; n--) {
+    terms = (terms + ((n % 2 ? -1 : 1) * (2 - 2 ** n) * ZETA[n]) / n) * a;
+  }
+  const logABeta = 2 * a * Math.LN2 + terms * a;
+  return Math.exp((LN_20 - logABeta) / df + Math.log(df) / 2);
+}
+
 /**
  * t-critical value for a 95% CI (two-tailed, alpha=0.05), for any df > 0.
- * Up to df 250 it inverts pValue by bisection to adjacent doubles, within a few
- * 1e-14 of the exact value for df >= 1. Past that it sums the t quantile's
+ * Below df 0.02 it inverts the leading term of the t tail (see smallDfTCritical),
+ * the same way Python does, and returns Infinity below df 0.0042, where the
+ * quantile passes the largest double. From there through df 250 it
+ * inverts pValue by bisection to adjacent doubles, within a few 1e-14 of the
+ * exact value for df >= 1. Past that it sums the t quantile's
  * expansion in powers of 1/df: Abramowitz & Stegun 26.7.5 through 1/df^4, plus
  * the next term, g5, within about 3e-15. g5 was checked against a high-precision
  * reference: with it the remaining error falls as 1/df^6, as the next term should.
@@ -159,6 +189,7 @@ export function tCritical(df) {
   if (Number.isNaN(df)) return NaN;
   if (df === Infinity) return Z_95;
   if (df <= 0) return 0;
+  if (df < SMALL_DF) return smallDfTCritical(df);
   if (df > 250) {
     const z = Z_95;
     const z2 = z * z;

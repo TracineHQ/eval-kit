@@ -426,6 +426,29 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
   assert.ok(Math.abs(tCritical(1000) - 1.9623390808264078) < 1e-9);
 });
 
+test('tCritical() finds the quantile below df 0.02, where squaring t used to overflow', () => {
+  // A 95-digit Decimal incomplete-beta reference: scipy's own inverse fails here.
+  for (const [df, expected] of [
+    [0.008, 1.9084681959631213e161],
+    [0.005, 5.6930352325670096e258],
+    [0.0043, 1.2066604060334155e301],
+  ]) {
+    assert.ok(Math.abs(tCritical(df) / expected - 1) < 1e-12, `df=${df}`);
+  }
+});
+
+test('tCritical() meets its bisection where it switches to the small-df expansion', () => {
+  const below = tCritical(0.019999999999999997);
+  assert.ok(Math.abs(below / tCritical(0.02) - 1) < 1e-12, `${below}`);
+});
+
+test('tCritical() returns Infinity where the quantile passes the largest double', () => {
+  assert.equal(tCritical(0.004200348367595723), Infinity);
+  assert.ok(Number.isFinite(tCritical(0.004200348367595724)));
+  assert.equal(tCritical(1e-320), Infinity);
+  assert.equal(tCritical(Number.MIN_VALUE), Infinity);
+});
+
 test('tCritical() stays within 3e-14 of scipy across the inversion boundary', () => {
   // scipy 1.18.1's t.ppf(0.975, df). Fixed values, so the check does not depend on the
   // installed scipy: older scipy (1.13) is itself up to a few 1e-10 off.

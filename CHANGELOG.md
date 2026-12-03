@@ -34,6 +34,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   term. For df 1 and up it is within a few 1e-14 of the exact value, and within about 3e-15
   past df 250. That narrows the band where a value near a threshold can get a different verdict
   from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off.
+- `tCritical` and `t_critical` were wrong at very small df, which no CLI reaches. JS stopped
+  near 1.3e154 below about df 0.0086, where squaring t overflowed, and returned a tiny value at
+  subnormal df. Python's came from scipy, which stops at 1e100 below about df 0.013 (scipy
+  1.13) or near 1e152 below about df 0.0085 (scipy 1.18). Below df 0.02 both bindings now
+  invert the leading term of the t tail the same way, and return Infinity below about df
+  0.0042, where the quantile passes the largest double.
 
 ## [0.3.0] - 2026-12-02
 

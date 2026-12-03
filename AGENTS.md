@@ -16,6 +16,8 @@ effect sizes, and power analysis.
 regularized incomplete beta function, t-critical values from inverting
 it (past df 250, from the A&S 26.7.5 series through 1/df^4 plus the
 next term, within about 3e-15 there), and power from a noncentral t.
+Below df 0.02, where scipy's inverse fails, both bindings invert the
+leading term of the t tail the same way instead.
 Cross-validation holds every field to scipy within 1e-9 on its test
 inputs, whose scores are of everyday size. This rule bans
 approximations whose error can exceed that 1e-9 contract, like the
