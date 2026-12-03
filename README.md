@@ -105,9 +105,9 @@ print(required_n(descriptive_stats(baseline).std, 5))
 
 `node js/cli.mjs`, or `eval-kit` from the Python package; the Claude Code skill runs it for every
 number. The two are built to print the same text, errors and exit codes, and CI compares them on
-a wide set of inputs. `--json` output has the same keys and tokens apart from computed floats,
-which the cross-validation tests hold to 1e-9 (relative or absolute, whichever is looser) on
-scores of everyday size. Where they can differ:
+a wide set of inputs. `--json` output has the same keys, and the same tokens apart from computed
+floats and the threshold cases below. The cross-validation tests hold those floats to 1e-9
+(relative or absolute, whichever is looser) on scores of everyday size. Where they can differ:
 
 - Computed numbers. JS computes the t critical value, p and power itself, where Python calls
   scipy, whose precision varies by version, and the two round some arithmetic differently. So a
