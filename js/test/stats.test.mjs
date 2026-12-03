@@ -455,12 +455,14 @@ test('tCritical() stays within 3e-14 of scipy across the inversion boundary', ()
 });
 
 test('tCritical() holds a high-precision reference to 4e-15 past the switch to its series', () => {
-  // The exact t quantile to 17 digits, from a 65-digit decimal incomplete beta and Newton's
-  // method, checked against the closed forms at df 1, 2 and 4. A 5% error in the series'
-  // last term is 3.7e-14 at df 251, so this pins it.
+  // The exact t quantile rounded to the nearest double, from a 65-digit decimal incomplete
+  // beta and Newton's method, checked against the closed forms at df 1, 2 and 4. A 5% error
+  // in the series' last term is 3.7e-14 at df 251, and bisection at df 259.2 is 1e-14 off,
+  // so this pins both the last term and the switch.
   const cases = [
     [251, 1.9694602272245438],
-    [300, 1.967903011261087],
+    [259.2, 1.9691584237115927],
+    [300, 1.9679030112610871],
     [400, 1.9659123432294632],
     [1000, 1.9623390808264085],
     [10000, 1.9602012398906263],
@@ -473,7 +475,7 @@ test('tCritical() holds a high-precision reference to 4e-15 past the switch to i
 
 test('tCritical() decreases across whole-number df', () => {
   // The true step between whole numbers is at least 2e-9 up to df 2e4, far above pValue's
-  // rounding, which can make it rise by about 1e-14 between adjacent doubles.
+  // rounding, which can make it rise by about 2e-14 between adjacent doubles.
   let prev = tCritical(1);
   for (let df = 2; df <= 20000; df++) {
     const t = tCritical(df);
