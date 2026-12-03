@@ -629,6 +629,10 @@ def test_verdict_reports_the_spread_it_sized_from():
     vari = [83.9, 81.2, 86.0, 84.7]
     pooled = math.sqrt((descriptive_stats(BASE[:4]).std ** 2 + descriptive_stats(vari).std ** 2) / 2)
     assert verdict(BASE[:4], vari, 3).spread == pytest.approx(pooled, abs=1e-12)
+    # The same float steps as JS and the CLI's pooled std. Regression: from
+    # math.hypot(3, 3) / sqrt(2) this was 2.9999999999999996, and from JS's
+    # Math.hypot 3.
+    assert verdict([47, 50, 53], [49, 52, 55], 1).spread == 3
     # No spread is measured, not undefined: 0, not None.
     assert verdict([80, 80, 80], [85, 85, 85], 3).spread == 0
     assert verdict([0.85, 0.65, 0.95, 0.75, 0.55], [0.8, 0.6, 0.9, 0.7, 0.5], 0.1, paired=True).spread == 0

@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import ceil, copysign, fsum, hypot, inf, isfinite, nan, sqrt
+from math import ceil, copysign, fsum, inf, isfinite, nan, sqrt
 from typing import Literal
 
 import numpy as np
@@ -439,6 +439,19 @@ def required_n_paired(sd_diff: float, delta: float) -> float:
     )
 
 
+def _root_sum_squares(a: float, b: float, k: float = 1.0) -> float:
+    """sqrt((a^2 + b^2) / k) for spreads a, b >= 0, scaled by the larger so
+    tiny or huge spreads neither underflow nor overflow when squared. Not
+    math.hypot: it and JS's Math.hypot can differ in the last bit, where these
+    steps are the same in both bindings. k = 2 is the CLI's pooled std, to
+    the bit."""
+    scale = max(a, b)
+    if scale == 0 or scale == inf:
+        return scale
+    x, y = a / scale, b / scale
+    return scale * sqrt((x * x + y * y) / k)
+
+
 def _resolving_n(se1: float, df_of: Callable[[int], float], target: float) -> float:
     """Smallest n (runs per arm, or items) at which the 95% CI half-width, at
     the spread seen so far, is under half the target. A CI that narrow cannot
@@ -526,7 +539,7 @@ def verdict(
         variant_stats = descriptive_stats(variant)
         assert variant_stats is not None
         effect, effect_name = r.glass_d, "glassD"
-        spread = hypot(r.baseline_std, variant_stats.std) / sqrt(2)
+        spread = _root_sum_squares(r.baseline_std, variant_stats.std, 2)
         # No spread anywhere to test against: almost always a broken harness.
         # One constant arm is fine for Welch (a ceiling, or a harness to
         # check), so the verdict stands and constant_arm names it.
@@ -540,7 +553,7 @@ def verdict(
         # 1 + 2 / (r + 1/r) so no spread, however tiny or huge, gives 0/0.
         needed = None
         if not flat:
-            se1 = hypot(r.baseline_std, variant_stats.std)
+            se1 = _root_sum_squares(r.baseline_std, variant_stats.std)
             if constant_arm:
                 # One constant arm: the ratio is 0 or inf, and df is n - 1.
                 needed = _resolving_n(se1, lambda n: n - 1, target)

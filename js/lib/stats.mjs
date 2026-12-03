@@ -630,6 +630,18 @@ export function requiredNPaired(sdDiff, delta) {
   return smallestN(guess, (n) => tTestPower(n - 1, (d / sdDiff) * Math.sqrt(n)) >= TARGET_POWER);
 }
 
+// sqrt((a^2 + b^2) / k) for spreads a, b >= 0, scaled by the larger so tiny
+// or huge spreads neither underflow nor overflow when squared. Not Math.hypot:
+// it and Python's math.hypot can differ in the last bit, where these steps are
+// the same in both bindings. k = 2 is the CLI's pooled std, to the bit.
+function rootSumSquares(a, b, k = 1) {
+  const scale = Math.max(a, b);
+  if (scale === 0 || scale === Infinity) return scale;
+  const x = a / scale;
+  const y = b / scale;
+  return scale * Math.sqrt((x * x + y * y) / k);
+}
+
 // Smallest n (runs per arm, or items) at which the 95% CI half-width, at the
 // spread seen so far, is under half the target. A CI that narrow cannot hold
 // both 0 and a shift of target, so the verdict has to be a call. se1 is the
@@ -715,7 +727,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     // one constant arm r is 0 or Infinity and df is n - 1, as it should be.
     const sdRatio = variantStd / r.baselineStd;
     const ratio = sdRatio * sdRatio;
-    const se1 = Math.hypot(r.baselineStd, variantStd);
+    const se1 = rootSumSquares(r.baselineStd, variantStd);
     needed = resolvingN(se1, (n) => (n - 1) * (1 + 2 / (ratio + 1 / ratio)), target);
   }
 
@@ -753,7 +765,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     nBaseline: baseline.length,
     nVariant: variant.length,
     needed,
-    spread: paired ? r.sdDiff : Math.hypot(r.baselineStd, variantStd) / Math.SQRT2,
+    spread: paired ? r.sdDiff : rootSumSquares(r.baselineStd, variantStd, 2),
     constantArm,
   };
 }

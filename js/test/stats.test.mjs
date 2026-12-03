@@ -669,6 +669,10 @@ test('verdict() reports the spread it sized from', () => {
   const vari = [83.9, 81.2, 86.0, 84.7];
   const pooled = Math.sqrt((stats(BASE.slice(0, 4)).std ** 2 + stats(vari).std ** 2) / 2);
   assert.ok(Math.abs(verdict(BASE.slice(0, 4), vari, { target: 3 }).spread - pooled) < 1e-12);
+  // The same float steps as Python and the CLI's pooled std. Regression: from
+  // Math.hypot(3, 3) / Math.SQRT2 this was 3, and from Python's math.hypot
+  // 2.9999999999999996.
+  assert.equal(verdict([47, 50, 53], [49, 52, 55], { target: 1 }).spread, 3);
   // No spread is measured, not undefined: 0, not null.
   assert.equal(verdict([80, 80, 80], [85, 85, 85], { target: 3 }).spread, 0);
   assert.equal(verdict([0.85, 0.65, 0.95, 0.75, 0.55], [0.8, 0.6, 0.9, 0.7, 0.5], { target: 0.1, paired: true }).spread, 0);
