@@ -236,6 +236,16 @@ EXACT_SUMS = [
     ("a negative subnormal left once overflowing terms cancel", [-1e308, -1e308, 1e308, 1e308, -5e-324], -5e-324),
     ("DBL_MAX plus half its ulp, which ties to infinity", [sys.float_info.max, 2.0**970], math.inf),
     ("DBL_MAX plus half its ulp, less DBL_MAX", [sys.float_info.max, 2.0**970, -sys.float_info.max], 2.0**970),
+    (
+        "a tie after an overflow, rounded down to even",
+        [*([sys.float_info.max] * 2), *([-sys.float_info.max] * 2), 1, 2.0**-53],
+        1.0,
+    ),
+    (
+        "a tie after an overflow, rounded up to even",
+        [*([sys.float_info.max] * 2), *([-sys.float_info.max] * 2), 1 + 2.0**-52, 2.0**-53],
+        1 + 2.0**-51,
+    ),
     ("an infinity after an overflowing partial sum", [1e308, 1e308, -math.inf], -math.inf),
     ("NaN after an overflowing partial sum", [1e308, 1e308, math.nan], math.nan),
     ("subnormals", [5e-324, 5e-324, 5e-324], 1.5e-323),

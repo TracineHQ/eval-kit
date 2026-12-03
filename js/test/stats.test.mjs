@@ -207,6 +207,8 @@ const EXACT_SUMS = [
   ['a negative subnormal left once overflowing terms cancel', [-1e308, -1e308, 1e308, 1e308, -5e-324], -5e-324],
   ['DBL_MAX plus half its ulp, which ties to infinity', [Number.MAX_VALUE, 2 ** 970], Infinity],
   ['DBL_MAX plus half its ulp, less DBL_MAX', [Number.MAX_VALUE, 2 ** 970, -Number.MAX_VALUE], 2 ** 970],
+  ['a tie after an overflow, rounded down to even', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE, 1, 2 ** -53], 1],
+  ['a tie after an overflow, rounded up to even', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE, 1 + 2 ** -52, 2 ** -53], 1 + 2 ** -51],
   ['an infinity after an overflowing partial sum', [1e308, 1e308, -Infinity], -Infinity],
   ['NaN after an overflowing partial sum', [1e308, 1e308, NaN], NaN],
   ['subnormals', [5e-324, 5e-324, 5e-324], 1.5e-323],
