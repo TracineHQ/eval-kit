@@ -426,6 +426,32 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
   assert.ok(Math.abs(tCritical(1000) - 1.9623390808264078) < 1e-9);
 });
 
+test('tCritical() stays within 3e-14 of scipy across the inversion boundary', () => {
+  // scipy 1.18.1's t.ppf(0.975, df). Fixed values, so the check does not depend on the
+  // installed scipy: older scipy (1.13) is itself up to a few 1e-10 off.
+  const cases = [
+    [1, 12.706204736174694],
+    [1.5, 6.016663104427927],
+    [2.25, 3.875480223220667],
+    [3.7, 2.8675207071911895],
+    [30, 2.0422724563012378],
+    [100, 1.983971518523552],
+    [500, 1.9647198374673676],
+    [501, 1.9647103221754827],
+    [550, 1.964286550912082],
+    [551, 1.964278689005177],
+    [624, 1.9637729605589156],
+    [1000, 1.9623390808264078],
+    [1e5, 1.9599877075346093],
+    [100001, 1.9599877072973786],
+    [1e8, 1.9599640082627663],
+    [1e300, 1.9599639845400538],
+  ];
+  for (const [df, expected] of cases) {
+    assert.ok(Math.abs(tCritical(df) - expected) <= 3e-14, `df=${df}`);
+  }
+});
+
 test('tCritical() holds scipy to 1e-15 past df 1e5', () => {
   // Regression: bisection on pValue, which loses about df * eps, was off by
   // about 1e-5 at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15

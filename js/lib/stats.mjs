@@ -142,11 +142,11 @@ export const approxPValue = pValue;
 
 /**
  * t-critical value for a 95% CI (two-tailed, alpha=0.05), for any df > 0.
- * Up to df 1e5 it inverts pValue by bisection. Past that, pValue loses about
- * df * eps to rounding, so it sums the asymptotic expansion of the t quantile
+ * Up to df 550 it inverts pValue by bisection to adjacent doubles. Past that,
+ * pValue loses about df * eps to rounding, so it sums the t quantile expansion
  * in powers of 1/df (Abramowitz & Stegun 26.7.5) through the 1/df^4 term; the
- * next term is below 1e-25 there. Matches scipy.stats.t.ppf(0.975, df) within
- * 1e-9, and within 1e-15 past df 1e5. Returns 0 for df <= 0 and NaN for NaN df.
+ * next term is small enough there to match scipy within a few 1e-14.
+ * Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom
  * @returns {number} t-critical value
@@ -155,7 +155,7 @@ export function tCritical(df) {
   if (Number.isNaN(df)) return NaN;
   if (df === Infinity) return Z_95;
   if (df <= 0) return 0;
-  if (df > 1e5) {
+  if (df > 550) {
     const z = Z_95;
     const z2 = z * z;
     const g1 = ((z2 + 1) * z) / 4;
@@ -167,8 +167,9 @@ export function tCritical(df) {
   let lo = 0;
   let hi = 1;
   while (pValue(hi, df) > 0.05) hi *= 2;
-  for (let i = 0; i < 100 && hi - lo > 1e-12; i++) {
+  for (let i = 0; i < 100; i++) {
     const mid = (lo + hi) / 2;
+    if (mid === lo || mid === hi) break;
     if (pValue(mid, df) > 0.05) lo = mid;
     else hi = mid;
   }
