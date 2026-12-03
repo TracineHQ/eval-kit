@@ -12,8 +12,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   verdict's exit code. `compare --json --gate > out.json` on a full disk exited 0 and left
   `out.json` empty or cut short, so a CI gate passed on a verdict nobody received. The JS CLI also
   missed a short write to a file, as Node's file stdout ignores the byte count. Any failed write
-  to stdout (a full disk, a read-only fd, a pipe whose reader left, as with `| head -c 0`) now
-  exits 2 in both CLIs, for every command, with one line on stderr naming the reason, such as
+  to stdout (a full disk, a read-only fd, a pipe whose reader left, as with `| true`) now exits 2
+  in both CLIs, for every command, with one line on stderr naming the reason, such as
   `eval-kit: cannot write stdout: No space left on device`. Under `set -o pipefail`, a pipeline
   whose reader leaves before reading now fails. stdout closed with `>&-` keeps the verdict's code.
 - The two CLIs now give the same text and exit code for unusual arguments that used to split

@@ -198,12 +198,13 @@ reading an underpowered result as a pass or a fail. A constant arm holds the mer
 way: the text output says to check whether it is a ceiling or a broken harness before
 trusting the verdict, and a gate cannot check.
 
-A gate never passes on output that did not arrive. When stdout cannot take all of it (a full
-disk, a read-only descriptor, a pipe whose reader left before reading, as with `| head -c 0`),
-the CLI exits 2 and says why on stderr, such as `eval-kit: cannot write stdout: No space left
-on device`. Whatever reached stdout is cut short; do not read it. Under `set -o pipefail`,
-which GitHub Actions sets for `shell: bash`, that fails the step. stdout closed with `>&-` is
-not a failed write: nothing is printed and the verdict's code stands.
+When a write to stdout fails (a full disk, a read-only descriptor, a pipe whose reader left
+before reading, as with `| true`), the CLI exits 2 whatever the verdict and says why on stderr,
+such as `eval-kit: cannot write stdout: No space left on device`. Whatever reached stdout is cut
+short; do not read it. Under `set -o pipefail`, which GitHub Actions sets for `shell: bash`,
+that fails the step. Neither CLI calls fsync, so an error that a network file system reports
+only when the file is closed goes unseen. stdout closed with `>&-` is not a failed write:
+nothing is printed and the verdict's code stands.
 
 ## API parity
 
