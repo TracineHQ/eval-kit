@@ -436,8 +436,8 @@ test('tCritical() stays within 3e-14 of scipy across the inversion boundary', ()
     [3.7, 2.8675207071911895],
     [30, 2.0422724563012378],
     [100, 1.983971518523552],
-    [300, 1.9679030112610865],
-    [301, 1.9678765312856952],
+    [250, 1.9694983934211532],
+    [251, 1.9694602272245434],
     [500, 1.9647198374673676],
     [501, 1.9647103221754827],
     [550, 1.964286550912082],
@@ -451,6 +451,34 @@ test('tCritical() stays within 3e-14 of scipy across the inversion boundary', ()
   ];
   for (const [df, expected] of cases) {
     assert.ok(Math.abs(tCritical(df) - expected) <= 3e-14, `df=${df}`);
+  }
+});
+
+test('tCritical() holds a high-precision reference to 4e-15 past the switch to its series', () => {
+  // The exact t quantile to 17 digits, from a 65-digit decimal incomplete beta and Newton's
+  // method, checked against the closed forms at df 1, 2 and 4. A 5% error in the series'
+  // last term is 3.7e-14 at df 251, so this pins it.
+  const cases = [
+    [251, 1.9694602272245438],
+    [300, 1.967903011261087],
+    [400, 1.9659123432294632],
+    [1000, 1.9623390808264085],
+    [10000, 1.9602012398906263],
+  ];
+  for (const [df, exact] of cases) {
+    const err = Math.abs(tCritical(df) - exact);
+    assert.ok(err < 4e-15, `df ${df}: off by ${err}`);
+  }
+});
+
+test('tCritical() decreases across whole-number df', () => {
+  // The true step between whole numbers is at least 2e-9 up to df 2e4, far above pValue's
+  // rounding, which can make it rise by about 1e-14 between adjacent doubles.
+  let prev = tCritical(1);
+  for (let df = 2; df <= 20000; df++) {
+    const t = tCritical(df);
+    assert.ok(t < prev, `df ${df}: ${t} is not below ${prev}`);
+    prev = t;
   }
 });
 

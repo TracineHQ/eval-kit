@@ -24,9 +24,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   given) and exit 2, as JS does.
 - JS's t critical value, which every CI bound and power figure uses, stopped bisecting once its
   bracket was 1e-12 wide, which left it up to about 4e-12 from scipy. It now bisects until the
-  bracket cannot shrink, and from df 300 rather than 1e5 uses its high-df series, with one more
-  term. For df 1 and up it is within about 1.5e-14 of the exact value, and within about 1e-15
-  past df 300. That narrows the band where a value near a threshold can get a different verdict
+  bracket cannot shrink, and from df 250 rather than 1e5 uses its high-df series, with one more
+  term. For df 1 and up it is within about 2e-14 of the exact value, and within about 3e-15
+  past df 250. That narrows the band where a value near a threshold can get a different verdict
   from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off.
 
 ## [0.3.0] - 2026-12-02

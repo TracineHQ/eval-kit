@@ -142,11 +142,13 @@ export const approxPValue = pValue;
 
 /**
  * t-critical value for a 95% CI (two-tailed, alpha=0.05), for any df > 0.
- * Up to df 300 it inverts pValue by bisection to adjacent doubles, within about
- * 1.5e-14 of the exact value for df >= 1. Past that it sums the t quantile's
+ * Up to df 250 it inverts pValue by bisection to adjacent doubles, within about
+ * 2e-14 of the exact value for df >= 1. Past that it sums the t quantile's
  * expansion in powers of 1/df: Abramowitz & Stegun 26.7.5 through 1/df^4, plus
- * the next term, g5, within about 1e-15. g5 was checked against a high-precision
+ * the next term, g5, within about 3e-15. g5 was checked against a high-precision
  * reference: with it the remaining error falls as 1/df^6, as the next term should.
+ * It decreases across whole-number df, but pValue's rounding can make it rise
+ * by up to about 1e-14 between adjacent doubles.
  * Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom
@@ -156,7 +158,7 @@ export function tCritical(df) {
   if (Number.isNaN(df)) return NaN;
   if (df === Infinity) return Z_95;
   if (df <= 0) return 0;
-  if (df > 300) {
+  if (df > 250) {
     const z = Z_95;
     const z2 = z * z;
     const g1 = ((z2 + 1) * z) / 4;
