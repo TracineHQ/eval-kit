@@ -550,9 +550,11 @@ def verdict(
 
     What the data cannot define is None, not a placeholder. effect is None
     with no spread to scale it by: reason zero_spread (either design), or a
-    constant baseline under Glass's delta. A constant variant leaves the
-    baseline std as the scale, so effect stays a number there. ci_lo, ci_hi
-    and p are None for reason zero_spread. The low-level welch_t_test and
+    constant baseline under Glass's delta (Welch only). In a paired design,
+    dz still has the differences as its scale when one arm is constant.
+    constant_arm names either constant arm when the comparison has spread;
+    it stays None for zero_spread. ci_lo, ci_hi and p are None for reason
+    zero_spread. The low-level welch_t_test and
     paired_t_test keep their 99 / 0 sentinels.
 
     Returns None for invalid input: fewer than 2 values per arm, mismatched
@@ -580,6 +582,14 @@ def verdict(
     if isinstance(r, PairedResult):
         effect, effect_name, flat = r.dz, "dz", r.sd_diff == 0
         spread = r.sd_diff
+        if not flat:
+            baseline_stats = descriptive_stats(baseline)
+            variant_stats = descriptive_stats(variant)
+            assert baseline_stats is not None and variant_stats is not None
+            if baseline_stats.std == 0:
+                constant_arm = "baseline"
+            elif variant_stats.std == 0:
+                constant_arm = "variant"
         needed = None if flat else _resolving_n(r.sd_diff, lambda n: n - 1, target)
     else:
         variant_stats = descriptive_stats(variant)
@@ -624,7 +634,7 @@ def verdict(
         result, reason = "cant_tell", "underpowered"
 
     # None, not the t-tests' sentinels, for what this data cannot define.
-    no_effect = flat or constant_arm == "baseline"
+    no_effect = flat or (not paired and constant_arm == "baseline")
     return VerdictResult(
         verdict=result,  # type: ignore[arg-type]
         reason=reason,  # type: ignore[arg-type]

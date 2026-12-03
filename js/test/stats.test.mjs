@@ -663,6 +663,22 @@ test('verdict() tests one constant arm and names it', () => {
   assert.equal(verdict(BASE, BASE.map((x) => x + 1), { target: 3 }).constantArm, null);
 });
 
+test('verdict() names a constant paired arm and keeps dz', () => {
+  // Paired differences still have spread when just one arm is constant.
+  const base = [0.5, 0.5, 0.5, 0.5, 0.5];
+  const vari = [0.78, 0.81, 0.73, 0.79, 0.76];
+  const up = verdict(base, vari, { target: 0.05, paired: true });
+  assert.deepEqual([up.verdict, up.constantArm, up.effectName], ['improved', 'baseline', 'dz']);
+  assert.ok(Number.isFinite(up.effect) && up.effect > 0);
+  const down = verdict(vari, base, { target: 0.05, paired: true });
+  assert.deepEqual([down.verdict, down.constantArm, down.effectName], ['regressed', 'variant', 'dz']);
+  assert.ok(Number.isFinite(down.effect) && down.effect > 0);
+  const flat = verdict(base, [0.75, 0.75, 0.75, 0.75, 0.75], { target: 0.05, paired: true });
+  assert.deepEqual([flat.verdict, flat.reason, flat.constantArm, flat.effect], ['cant_tell', 'zero_spread', null, null]);
+  assert.equal(verdict([0.3, 0.3, 0.1 + 0.2], [0.4, 0.5, 0.6],
+    { target: 0.05, paired: true }).constantArm, 'baseline');
+});
+
 test('verdict() reports the effect as null when there is no spread to scale it by', () => {
   // Regression: 0.1.x reported Glass's delta sentinel, 99 (or 0), as the effect.
   const base = verdict([0.8, 0.8, 0.8, 0.8, 0.8], [0.84, 0.79, 0.86, 0.83, 0.81], { target: 0.03 });
@@ -891,10 +907,18 @@ test('cli power warns when there is no spread to size from', () => {
     'Every baseline run scored the same (0.80). That is a ceiling or a broken harness;',
     'check which before trusting this number.',
   ]);
+  const pairedFlat = cli('power', '--baseline', scoreFile([0.5, 0.5, 0.5, 0.5, 0.5]),
+    '--variant', scoreFile([0.78, 0.81, 0.73, 0.79, 0.76]), '--target', '0.05', '--paired');
+  assert.deepEqual(pairedFlat.out.trimEnd().split('\n').slice(1), [
+    'Every baseline item scored the same (0.50). That is a ceiling or a broken harness;',
+    'check which before trusting this number.',
+  ]);
   // --json prints no warning; spread 0 is the signal there.
   assert.deepEqual(cliJson('power', '--std', '0', '--target', '3'), {
     design: 'welch', target: 3, spread: 0, needed: 2, nBaseline: null, nVariant: null, constantArm: null,
   });
+  assert.equal(cliJson('power', '--baseline', scoreFile([0.5, 0.5, 0.5, 0.5, 0.5]),
+    '--variant', scoreFile([0.78, 0.81, 0.73, 0.79, 0.76]), '--target', '0.05', '--paired').constantArm, 'baseline');
 });
 
 test('cli power refuses a lone object pilot', () => {

@@ -757,9 +757,11 @@ function resolvingN(se1, dfOf, target) {
  *
  * What the data cannot define is null, not a placeholder. effect is null
  * with no spread to scale it by: reason zero_spread (either design), or a
- * constant baseline under Glass's delta. A constant variant leaves the
- * baseline std as the scale, so effect stays a number there. ciLo, ciHi and
- * p are null for reason zero_spread. The low-level welchTTest and
+ * constant baseline under Glass's delta (Welch only). In a paired design,
+ * dz still has the differences as its scale when one arm is constant.
+ * constantArm names either constant arm when the comparison has spread;
+ * it stays null for zero_spread. ciLo, ciHi and p are null for reason
+ * zero_spread. The low-level welchTTest and
  * pairedTTest keep their 99 / 0 sentinels.
  *
  * Returns null for invalid input: fewer than 2 values per arm, mismatched
@@ -783,13 +785,14 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
   const shift = -r.diff;
   const margin = r.se === 0 ? 0 : tCritical(r.df) * r.se;
   const effect = paired ? r.dz : r.glassD;
-  const variantStd = paired ? 0 : stats(variant).std;
-  // No spread anywhere to test against: almost always a broken harness. One
-  // constant arm is fine for Welch (a ceiling, or a harness to check), so the
-  // verdict stands and constantArm names it.
+  const baselineStd = paired ? stats(baseline).std : r.baselineStd;
+  const variantStd = stats(variant).std;
+  // No spread to test against: either both arms are constant (Welch), or
+  // every item difference is identical (paired). Otherwise name a constant
+  // arm while keeping the verdict from the available spread.
   const flat = paired ? r.sdDiff === 0 : r.baselineStd === 0 && variantStd === 0;
   let constantArm = null;
-  if (!paired && !flat) constantArm = r.baselineStd === 0 ? 'baseline' : variantStd === 0 ? 'variant' : null;
+  if (!flat) constantArm = baselineStd === 0 ? 'baseline' : variantStd === 0 ? 'variant' : null;
   let needed = null;
   if (!flat && paired) {
     needed = resolvingN(r.sdDiff, (n) => n - 1, target);
@@ -822,7 +825,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
   }
 
   // null, not the t-tests' sentinels, for what this data cannot define.
-  const noEffect = flat || constantArm === 'baseline';
+  const noEffect = flat || (!paired && constantArm === 'baseline');
   return {
     verdict: result,
     reason,

@@ -338,6 +338,25 @@ JSON_CASES = {
         4,
         None,
     ),
+    "paired constant baseline arrays": (
+        lambda t: ["--baseline", _file(t, "b.json", [0.5] * 5), "--variant", _file(t, "v.json", NEAR), "--paired"],
+        "paired",
+        5,
+        5,
+        "baseline",
+    ),
+    "paired constant variant objects": (
+        lambda t: [
+            "--baseline",
+            _file(t, "b.json", {f"item{i}": x for i, x in enumerate(NEAR)}),
+            "--variant",
+            _file(t, "v.json", {f"item{i}": 0.5 for i in range(5)}),
+        ],
+        "paired",
+        5,
+        5,
+        "variant",
+    ),
 }
 
 
@@ -347,3 +366,19 @@ def test_power_json_gives_the_pilot_size_and_constant_arm(tmp_path, args_fn, des
     out = assert_same_json(["power", *args_fn(tmp_path), "--target", target])
     assert list(out) == ["design", "target", "spread", "needed", "nBaseline", "nVariant", "constantArm"]
     assert (out["design"], out["nBaseline"], out["nVariant"], out["constantArm"]) == (design, n_base, n_vari, constant)
+
+
+@pytest.mark.parametrize("objects", [False, True], ids=["arrays with --paired", "objects by id"])
+@pytest.mark.parametrize("constant_arm", ["baseline", "variant"])
+def test_power_paired_constant_arm_text_matches(tmp_path, objects, constant_arm):
+    flat, varying = [0.5] * 5, [0.78, 0.81, 0.73, 0.79, 0.76]
+    base, var = (flat, varying) if constant_arm == "baseline" else (varying, flat)
+    if objects:
+        base = {f"item{i}": x for i, x in enumerate(base)}
+        var = {f"item{i}": x for i, x in enumerate(var)}
+    args = ["power", "--baseline", _file(tmp_path, "b.json", base), "--variant", _file(tmp_path, "v.json", var)]
+    if not objects:
+        args.append("--paired")
+    out = assert_same_run([*args, "--target", "0.05"])
+    assert f"Every {constant_arm} item scored the same (0.50). That is a ceiling or a broken harness;" in out
+    assert out.endswith("check which before trusting this number.\n")
