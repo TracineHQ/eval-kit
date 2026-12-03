@@ -19,6 +19,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   does, so `compare --gate` exits 3 there unless the verdict is `regressed`. It exited 0 before:
   the reason to hold, a ceiling or a broken harness the gate cannot tell apart, does not depend
   on the design. dz stays a number. `power` names a constant arm of a paired pilot the same way.
+  Two paired arms each constant up to rounding are `cant_tell` (reason `zero_spread`), as the
+  README says, even when rounding leaves their differences a tiny spread; that was a verdict.
 - The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
   the PyPI files against the same list. CI pins uv and requires every CI job, including the
   dependency floor, through one `ci-ok` check.
