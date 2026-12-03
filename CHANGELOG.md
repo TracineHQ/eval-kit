@@ -55,6 +55,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   longer infinite: both bindings take it as the exact sum of each score / n.
 - Python's `paired_t_test` takes t and p from those exact sums, as JS does, instead of
   `scipy.stats.ttest_rel`. The cross-validation suite still holds both to `ttest_rel`.
+- `tCritical` and `t_critical` were wrong at very small df, which no CLI reaches. JS stopped
+  near 1.3e154 below about df 0.0086, where squaring t overflowed, and returned a tiny value at
+  subnormal df. Python's came from scipy, which stops at 1e100 below about df 0.013 (scipy
+  1.13) or near 1e152 below about df 0.0085 (scipy 1.18). Below df 0.02 both bindings now
+  invert the leading term of the t tail the same way, and return Infinity below about df
+  0.0042, where the quantile passes the largest double.
 
 ## [0.3.0] - 2026-12-02
 

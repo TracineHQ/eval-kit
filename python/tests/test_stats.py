@@ -549,6 +549,27 @@ def test_t_critical_matches_scipy_at_integer_fractional_and_large_df():
     assert t_critical(1000) == pytest.approx(1.9623390808264078, abs=1e-9)
 
 
+def test_t_critical_finds_the_quantile_below_df_0_02():
+    # Two independently built Decimal references agree on these; scipy's inverse fails below about
+    # df 0.013. Holding the value just below the switch to 1e-13 pins the series through
+    # its a^8 term.
+    assert t_critical(0.019999999999999997) == pytest.approx(8.026113906397507e63, rel=1e-13)
+    assert t_critical(0.008) == pytest.approx(1.9084681959631213e161, rel=1e-13)
+    assert t_critical(0.005) == pytest.approx(5.6930352325670096e258, rel=1e-13)
+    assert t_critical(0.0043) == pytest.approx(1.2066604060334155e301, rel=1e-13)
+
+
+def test_t_critical_meets_scipy_where_it_switches_to_the_small_df_expansion():
+    assert t_critical(0.019999999999999997) == pytest.approx(t_critical(0.02), rel=1e-12)
+
+
+def test_t_critical_returns_inf_where_the_quantile_passes_the_largest_double():
+    assert t_critical(0.004200348367595723) == math.inf
+    assert math.isfinite(t_critical(0.004200348367595724))
+    assert t_critical(1e-320) == math.inf
+    assert t_critical(5e-324) == math.inf
+
+
 def test_t_critical_holds_scipy_to_1e_15_past_df_1e5():
     assert t_critical(3206010) == pytest.approx(1.9599647244853784, abs=1e-15)
     assert t_critical(1e8) == pytest.approx(1.9599640082627663, abs=1e-15)
