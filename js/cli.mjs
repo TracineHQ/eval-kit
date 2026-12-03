@@ -442,16 +442,31 @@ function runPower(opts) {
   return EXIT_OK;
 }
 
-// parseArgs messages, reworded to match the Python CLI's.
-function parseErrorText(message, argv) {
-  const unknown = message.match(/^Unknown option '(.+)'\. To specify /s);
-  if (unknown) {
-    let name = unknown[1];
+// The option name in parseArgs' unknown-option message. The message is
+// "Unknown option '<name>'. To specify ... as in '-- <JSON of name>", and the
+// name can hold any text, so take the split whose JSON tail matches.
+const UNKNOWN_HEAD = "Unknown option '";
+const UNKNOWN_MID =
+  "'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- ";
+function unknownOptionName(message) {
+  if (!message.startsWith(UNKNOWN_HEAD)) return null;
+  for (let at = message.indexOf(UNKNOWN_MID); at !== -1; at = message.indexOf(UNKNOWN_MID, at + 1)) {
+    const name = message.slice(UNKNOWN_HEAD.length, at);
+    if (message.slice(at + UNKNOWN_MID.length) === JSON.stringify(name)) return name;
+  }
+  return null;
+}
+
+// parseArgs messages, reworded to match the Python CLI's. args is what
+// parseArgs saw, after attachNegativeValues.
+function parseErrorText(message, args) {
+  let name = unknownOptionName(message);
+  if (name !== null) {
     // parseArgs walks short flags by UTF-16 code unit. Restore an astral
     // character from the original token before printing the unknown flag.
     if (/[\uD800-\uDBFF]$/.test(name)) {
       const half = name.at(-1);
-      const token = argv.find((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.includes(half));
+      const token = args.find((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.includes(half));
       if (token) name = name.slice(0, -1) + [...token.slice(token.indexOf(half))][0];
     }
     return `unknown option: ${name}`;
@@ -493,8 +508,9 @@ export function main(argv) {
 
 function run(argv) {
   let parsed;
+  let args = argv;
   try {
-    const args = attachNegativeValues(argv);
+    args = attachNegativeValues(argv);
     parsed = parseArgs({
       args,
       allowPositionals: true,
@@ -532,7 +548,7 @@ function run(argv) {
       seen.add(token.name);
     }
   } catch (err) {
-    console.error(`eval-kit: ${parseErrorText(err.message, argv)}\nRun eval-kit --help for usage.`);
+    console.error(`eval-kit: ${parseErrorText(err.message, args)}\nRun eval-kit --help for usage.`);
     return EXIT_USAGE;
   }
   const { values: opts, positionals } = parsed;

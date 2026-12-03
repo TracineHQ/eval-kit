@@ -11,16 +11,17 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
   them. JS read a dash inside a short-flag cluster (`-h-`) as the end of the options and printed
   help; both now say `unknown option: --` and exit 2. Python took a dash and a non-ASCII digit
-  (`--target -٣`) as a value; both now say the flag needs a value. JS dropped the end of an
-  unknown option's name after a `'` or a character outside the BMP; both now print it as given.
-  After `--`, JS joined a negative number to the flag name before it in its error text. With
-  these fixed, both report the same error first when one of these comes with another bad
-  argument.
+  (`--target -٣`) as a value; both now say the flag needs a value. JS cut an unknown option's
+  name short at a `'` and printed half of a character outside the BMP; both now print the name
+  as given. After `--`, JS joined a negative number to the flag name before it in its error
+  text. With these fixed, both report the same error first when one of these comes with another
+  bad argument.
 - Python read `base.json` for a score path written `base.json/` or `base.json/.`. It now refuses
   it with `Not a directory` and exit 2, as JS does.
-- On a non-blocking stdin whose writer was still open, Python scored whatever the pipe already
-  held, or printed its internal-error line when the pipe was empty. It now stops with `cannot
-  read stdin: EAGAIN` and exit 2, as JS does.
+- On a non-blocking stdin whose writer was still open, read as `-` or, on macOS, as
+  `/dev/stdin`, Python scored whatever the pipe already held, or printed its internal-error line
+  when the pipe was empty. It now stops with `cannot read stdin: EAGAIN` (or the path it was
+  given) and exit 2, as JS does.
 
 ## [0.3.0] - 2026-12-02
 

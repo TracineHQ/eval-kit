@@ -39,14 +39,22 @@ def test_negative_value_after_separator_stays_positional() -> None:
     )
 
 
-@pytest.mark.parametrize("flag", ["--a'b", "-😀", "-h😀"])
+@pytest.mark.parametrize("flag", ["--a'b", "--a'. To specify x", "--a\nb", "-😀", "-h😀"])
 def test_unknown_option_keeps_its_original_characters(flag: str) -> None:
     name = "-😀" if flag == "-h😀" else flag
     same_error(["compare", flag], f"eval-kit: unknown option: {name}\n{HINT}")
 
 
-def test_unknown_astral_option_ignores_emoji_in_other_argument() -> None:
-    same_error(["compare", "--target=😀", "-😃"], f"eval-kit: unknown option: -😃\n{HINT}")
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["compare", "--target=😀", "-😃"],
+        ["power", "--target", "-1😀", "-😃"],
+        ["power", "--std", "-1😀", "--target", "1", "-😃"],
+    ],
+)
+def test_unknown_astral_option_ignores_emoji_in_other_argument(args: list[str]) -> None:
+    same_error(args, f"eval-kit: unknown option: -😃\n{HINT}")
 
 
 @pytest.mark.parametrize("ending", ["/", "/."])
@@ -57,14 +65,14 @@ def test_score_file_path_with_trailing_separator_is_refused(tmp_path: Path, endi
     same_error(["power", "--baseline", name, "--target", "1"], f"eval-kit: cannot read {name}: Not a directory\n")
 
 
-def nonblocking_run(cmd: list[str], data: bytes) -> tuple[int, bytes, bytes]:
+def nonblocking_run(cmd: list[str], data: bytes, baseline: str = "-") -> tuple[int, bytes, bytes]:
     read, write = os.pipe()
     os.set_blocking(read, False)
     if data:
         os.write(write, data)
     try:
         result = subprocess.run(
-            [*cmd, "power", "--baseline", "-", "--target", "1"],
+            [*cmd, "power", "--baseline", baseline, "--target", "1"],
             stdin=read,
             capture_output=True,
             cwd=REPO,
@@ -82,6 +90,16 @@ def test_nonblocking_stdin_with_open_writer_reports_eagain(data: bytes) -> None:
     expected = (2, b"", b"eval-kit: cannot read stdin: EAGAIN\n")
     assert nonblocking_run(["node", str(JS_CLI)], data) == expected
     assert nonblocking_run([sys.executable, "-m", "eval_kit"], data) == expected
+
+
+# On macOS, opening /dev/stdin shares fd 0's non-blocking flag. Linux reopens the
+# pipe through /proc as a new, blocking descriptor, so both CLIs would wait instead.
+@pytest.mark.skipif(sys.platform != "darwin", reason="/dev/stdin shares fd 0's flags on macOS only")
+@pytest.mark.parametrize("data", [b"", b"[1, 2, 3]"])
+def test_nonblocking_stdin_by_path_with_open_writer_reports_eagain(data: bytes) -> None:
+    expected = (2, b"", b"eval-kit: cannot read /dev/stdin: EAGAIN\n")
+    assert nonblocking_run(["node", str(JS_CLI)], data, "/dev/stdin") == expected
+    assert nonblocking_run([sys.executable, "-m", "eval_kit"], data, "/dev/stdin") == expected
 
 
 @pytest.mark.parametrize(
