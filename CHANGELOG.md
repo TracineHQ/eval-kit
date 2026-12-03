@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
 Upgrading from 0.2.0: 0.3.0 needs Python 3.12, numpy 1.26 and scipy 1.13 or later for the Python
 package, and Node 22 or later for the CLI and JS library. Some input that 0.2.0 scored now exits 2
 with a one-line reason on stderr. `compare` without `--gate` always exited 0, so a CI step that
@@ -296,6 +298,7 @@ entries are for anyone who copied `stats.mjs` from main before this release.
 - `requiredN` docs gave the wrong multiplier for unequal variance. Double the
   variance means ~1.5x the runs; double the standard deviation means ~2.5x.
 
-[Unreleased]: https://github.com/TracineHQ/eval-kit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/TracineHQ/eval-kit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/TracineHQ/eval-kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/TracineHQ/eval-kit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/TracineHQ/eval-kit/releases/tag/v0.1.0
