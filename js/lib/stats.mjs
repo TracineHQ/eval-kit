@@ -149,7 +149,7 @@ export const approxPValue = pValue;
  * reference: with it the remaining error falls as 1/df^6, as the next term should.
  * It never rises from one whole-number df to the next, nor anywhere past df 250,
  * where every term is positive. Below that, pValue's rounding can make it rise by
- * up to about 2e-14 between adjacent doubles.
+ * a few 1e-14 between adjacent doubles.
  * Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom

@@ -458,7 +458,7 @@ test('tCritical() holds a high-precision reference to 4e-15 past the switch to i
   // The exact t quantile rounded to the nearest double, from a 65-digit decimal incomplete
   // beta and Newton's method, checked against the closed forms at df 1, 2 and 4. A 5% error
   // in the series' last term is 3.7e-14 at df 251, and bisection at df 259.2 is 1e-14 off,
-  // so this pins both the last term and the switch.
+  // so this pins the last term and catches the switch moving later.
   const cases = [
     [251, 1.9694602272245438],
     [259.2, 1.9691584237115927],
@@ -475,7 +475,7 @@ test('tCritical() holds a high-precision reference to 4e-15 past the switch to i
 
 test('tCritical() decreases across whole-number df', () => {
   // The true step between whole numbers is at least 2e-9 up to df 2e4, far above pValue's
-  // rounding, which can make it rise by about 2e-14 between adjacent doubles.
+  // rounding, which can make it rise by a few 1e-14 between adjacent doubles.
   let prev = tCritical(1);
   for (let df = 2; df <= 20000; df++) {
     const t = tCritical(df);
