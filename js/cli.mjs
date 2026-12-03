@@ -380,18 +380,17 @@ function runPower(opts) {
     if (paired) {
       const r = pairedTTest(pilot.a, pilot.b);
       if (!r) throw new UsageError('the paired pilot needs at least 2 items');
-      spread = r.sdDiff;
+      const sa = stats(pilot.a);
+      const sb = stats(pilot.b);
+      // Both arms constant up to rounding is no spread, as in verdict().
+      spread = sa.std === 0 && sb.std === 0 ? 0 : r.sdDiff;
       if (spread === 0) constant = 'Every item moved by exactly the same amount';
-      else {
-        const sa = stats(pilot.a);
-        const sb = stats(pilot.b);
-        if (sa.std === 0) {
-          constant = `Every baseline item scored the same (${fixed(sa.mean, 2)})`;
-          constantArm = 'baseline';
-        } else if (sb.std === 0) {
-          constant = `Every variant item scored the same (${fixed(sb.mean, 2)})`;
-          constantArm = 'variant';
-        }
+      else if (sa.std === 0) {
+        constant = `Every baseline item scored the same (${fixed(sa.mean, 2)})`;
+        constantArm = 'baseline';
+      } else if (sb.std === 0) {
+        constant = `Every variant item scored the same (${fixed(sb.mean, 2)})`;
+        constantArm = 'variant';
       }
     } else {
       if (pilot.a.length < 2 || pilot.b.length < 2) throw new UsageError('each arm needs at least 2 scores');

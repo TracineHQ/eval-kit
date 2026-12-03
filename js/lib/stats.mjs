@@ -787,10 +787,11 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
   const effect = paired ? r.dz : r.glassD;
   const baselineStd = paired ? stats(baseline).std : r.baselineStd;
   const variantStd = stats(variant).std;
-  // No spread to test against: either both arms are constant (Welch), or
-  // every item difference is identical (paired). Otherwise name a constant
-  // arm while keeping the verdict from the available spread.
-  const flat = paired ? r.sdDiff === 0 : r.baselineStd === 0 && variantStd === 0;
+  // No spread to test against: both arms are constant, or (paired) every item
+  // difference is identical. Two arms constant only up to rounding can leave
+  // the differences a rounding-sized spread; that is no spread either.
+  // Otherwise name a constant arm while keeping the verdict from the spread.
+  const flat = (baselineStd === 0 && variantStd === 0) || (paired && r.sdDiff === 0);
   let constantArm = null;
   if (!flat) constantArm = baselineStd === 0 ? 'baseline' : variantStd === 0 ? 'variant' : null;
   let needed = null;
@@ -841,7 +842,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     nBaseline: baseline.length,
     nVariant: variant.length,
     needed,
-    spread: paired ? r.sdDiff : rootSumSquares(r.baselineStd, variantStd, 2),
+    spread: flat ? 0 : paired ? r.sdDiff : rootSumSquares(r.baselineStd, variantStd, 2),
     constantArm,
   };
 }

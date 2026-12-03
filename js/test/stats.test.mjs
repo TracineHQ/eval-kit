@@ -677,6 +677,11 @@ test('verdict() names a constant paired arm and keeps dz', () => {
   assert.deepEqual([flat.verdict, flat.reason, flat.constantArm, flat.effect], ['cant_tell', 'zero_spread', null, null]);
   assert.equal(verdict([0.3, 0.3, 0.1 + 0.2], [0.4, 0.5, 0.6],
     { target: 0.05, paired: true }).constantArm, 'baseline');
+  // Both arms constant up to rounding: the differences keep a rounding-sized
+  // spread, which is no spread either.
+  const dust = verdict([1, 1.0000000000000011], [1.0000000000000011, 1], { target: 1e-13, paired: true });
+  assert.deepEqual([dust.verdict, dust.reason, dust.constantArm, dust.spread, dust.effect],
+    ['cant_tell', 'zero_spread', null, 0, null]);
 });
 
 test('verdict() reports the effect as null when there is no spread to scale it by', () => {
@@ -919,6 +924,12 @@ test('cli power warns when there is no spread to size from', () => {
   });
   assert.equal(cliJson('power', '--baseline', scoreFile([0.5, 0.5, 0.5, 0.5, 0.5]),
     '--variant', scoreFile([0.78, 0.81, 0.73, 0.79, 0.76]), '--target', '0.05', '--paired').constantArm, 'baseline');
+  // Constant up to rounding counts as constant, as in verdict().
+  assert.equal(cliJson('power', '--baseline', scoreFile([0.3, 0.3, 0.1 + 0.2]),
+    '--variant', scoreFile([0.78, 0.81, 0.73]), '--target', '0.05', '--paired').constantArm, 'baseline');
+  const dust = cliJson('power', '--baseline', scoreFile([1, 1.0000000000000011]),
+    '--variant', scoreFile([1.0000000000000011, 1]), '--target', '1e-13', '--paired');
+  assert.deepEqual([dust.spread, dust.needed, dust.constantArm], [0, 2, null]);
 });
 
 test('cli power refuses a lone object pilot', () => {

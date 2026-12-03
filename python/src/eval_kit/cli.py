@@ -607,18 +607,18 @@ def _run_power(args: Args) -> int:
             pilot = paired_t_test(a, b)
             if pilot is None:
                 raise UsageError("the paired pilot needs at least 2 items")
-            spread = pilot.sd_diff
+            sa, sb = descriptive_stats(a), descriptive_stats(b)
+            assert sa is not None and sb is not None
+            # Both arms constant up to rounding is no spread, as in verdict().
+            spread = 0.0 if sa.std == 0 and sb.std == 0 else pilot.sd_diff
             if spread == 0:
                 constant = "Every item moved by exactly the same amount"
-            else:
-                sa, sb = descriptive_stats(a), descriptive_stats(b)
-                assert sa is not None and sb is not None
-                if sa.std == 0:
-                    constant = f"Every baseline item scored the same ({_fixed(sa.mean, 2)})"
-                    constant_arm = "baseline"
-                elif sb.std == 0:
-                    constant = f"Every variant item scored the same ({_fixed(sb.mean, 2)})"
-                    constant_arm = "variant"
+            elif sa.std == 0:
+                constant = f"Every baseline item scored the same ({_fixed(sa.mean, 2)})"
+                constant_arm = "baseline"
+            elif sb.std == 0:
+                constant = f"Every variant item scored the same ({_fixed(sb.mean, 2)})"
+                constant_arm = "variant"
         else:
             if len(a) < 2 or len(b) < 2:
                 raise UsageError("each arm needs at least 2 scores")

@@ -580,12 +580,15 @@ def verdict(
     needed: float | None
     constant_arm: Literal["baseline", "variant"] | None = None
     if isinstance(r, PairedResult):
-        effect, effect_name, flat = r.dz, "dz", r.sd_diff == 0
-        spread = r.sd_diff
+        baseline_stats = descriptive_stats(baseline)
+        variant_stats = descriptive_stats(variant)
+        assert baseline_stats is not None and variant_stats is not None
+        # Two arms constant only up to rounding can leave the differences a
+        # rounding-sized spread; that is no spread either.
+        both_flat = baseline_stats.std == 0 and variant_stats.std == 0
+        effect, effect_name, flat = r.dz, "dz", r.sd_diff == 0 or both_flat
+        spread = 0.0 if flat else r.sd_diff
         if not flat:
-            baseline_stats = descriptive_stats(baseline)
-            variant_stats = descriptive_stats(variant)
-            assert baseline_stats is not None and variant_stats is not None
             if baseline_stats.std == 0:
                 constant_arm = "baseline"
             elif variant_stats.std == 0:

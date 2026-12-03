@@ -345,6 +345,19 @@ JSON_CASES = {
         5,
         "baseline",
     ),
+    "paired baseline constant up to rounding": (
+        lambda t: [
+            "--baseline",
+            _file(t, "b.json", [0.3, 0.3, 0.1 + 0.2, 0.3, 0.3]),
+            "--variant",
+            _file(t, "v.json", NEAR),
+            "--paired",
+        ],
+        "paired",
+        5,
+        5,
+        "baseline",
+    ),
     "paired constant variant objects": (
         lambda t: [
             "--baseline",
