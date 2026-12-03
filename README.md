@@ -190,13 +190,20 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
 |---|---|
 | 0 | `improved` or `no_change` with spread in both arms (and every run without `--gate`) |
 | 1 | `regressed`, constant arm or not |
-| 2 | Usage or input error. Also an internal error: one line saying it is a bug in eval-kit, not in the input |
+| 2 | Usage or input error. Also an internal error: one line saying it is a bug in eval-kit, not in the input. Also a failed write of the output, whatever the verdict |
 | 3 | `cant_tell`: not enough data to call it either way. Also `improved` or `no_change` with a constant arm (`constantArm` set) |
 
 A separate code for "can't tell yet" lets a pipeline hold a merge for more runs instead of
 reading an underpowered result as a pass or a fail. A constant arm holds the merge the same
 way: the text output says to check whether it is a ceiling or a broken harness before
 trusting the verdict, and a gate cannot check.
+
+A gate never passes on output that did not arrive. When stdout cannot take all of it (a full
+disk, a read-only descriptor, a pipe whose reader left before reading, as with `| head -c 0`),
+the CLI exits 2 and says why on stderr, such as `eval-kit: cannot write stdout: No space left
+on device`. Whatever reached stdout is cut short; do not read it. Under `set -o pipefail`,
+which GitHub Actions sets for `shell: bash`, that fails the step. stdout closed with `>&-` is
+not a failed write: nothing is printed and the verdict's code stands.
 
 ## API parity
 
