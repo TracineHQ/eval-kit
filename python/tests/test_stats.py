@@ -194,6 +194,25 @@ def test_descriptive_stats_and_welch_t_test_take_the_plain_mean_when_scores_are_
         assert math.isnan(r.t) and math.isnan(r.p)
 
 
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+def test_descriptive_stats_takes_the_mean_as_the_sum_of_score_over_n_when_the_sums_overflow():
+    # Regression: a partial sum of the deviations, and of the scores, passes
+    # DBL_MAX here (math.fsum raises), though the mean is in range, and the
+    # first four came out infinite. [1e308, 1e308] has been exact since the
+    # mean was centered on the first score; 0.2.0's plain mean overflowed there.
+    big = sys.float_info.max
+    for values, mean in [
+        ([1e308, 1e308, -1e308, -1e308], 0.0),
+        ([-1e308, -1e308, 1e308, 1e308], 0.0),
+        ([0, 1e308, 1e308], 2 * (1e308 / 3)),
+        ([0, big, big], 2 * (big / 3)),
+        ([1e308, 1e308], 1e308),
+    ]:
+        s = descriptive_stats(values)
+        assert s is not None
+        assert s.mean == mean, values
+
+
 # Hard sums and the float exact_sum (math.fsum) gives for each. The
 # cross-validation suite holds the JS sum to this one on the same inputs.
 EXACT_SUMS = [

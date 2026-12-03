@@ -176,6 +176,18 @@ test('stats() and welchTTest() take the plain mean when scores are more than DBL
   }
 });
 
+test('stats() takes the mean as the sum of score / n when the sums overflow', () => {
+  // Regression: a partial sum of the deviations, and of the scores, passes
+  // DBL_MAX here (math.fsum raises), though the mean is in range, and the
+  // first four came out infinite. [1e308, 1e308] has been exact since the
+  // mean was centered on the first score; 0.2.0's plain mean overflowed there.
+  assert.equal(stats([1e308, 1e308, -1e308, -1e308]).mean, 0);
+  assert.equal(stats([-1e308, -1e308, 1e308, 1e308]).mean, 0);
+  assert.equal(stats([0, 1e308, 1e308]).mean, 2 * (1e308 / 3));
+  assert.equal(stats([0, Number.MAX_VALUE, Number.MAX_VALUE]).mean, 2 * (Number.MAX_VALUE / 3));
+  assert.equal(stats([1e308, 1e308]).mean, 1e308);
+});
+
 // Hard sums and the float Python's exact_sum (math.fsum) gives for each. The
 // cross-validation suite holds the JS sum to Python's on the same inputs.
 const EXACT_SUMS = [

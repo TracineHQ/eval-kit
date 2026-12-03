@@ -443,6 +443,36 @@ def test_cli_rounding_tie_matches_to_fixed(scores):
     assert js.stdout == py.stdout
 
 
+@pytest.mark.parametrize(
+    "base,var,target,as_json",
+    [
+        (
+            [3321999.43, 4509155.37, 4804285.29, 4846168.72, 3844582.14, 3399809.34, 4508218.75, 4977465.08],
+            [4100000.5, 4300000.25, 4200000.75, 4150000.5, 4250000.25],
+            "100000",
+            False,
+        ),
+        ([47, 50, 53], [49, 52, 55], "1", True),
+    ],
+    ids=["mean at 4e6", "spread through hypot"],
+)
+def test_cli_prints_the_same_numbers_where_sums_and_hypot_used_to_differ(scores, base, var, target, as_json):
+    """Regression: the first printed mean 4276460.52 from JS and 4276460.51
+    from Python (and a shift a cent apart), as numpy summed pairwise and JS
+    left to right. The second gave spread 3 from JS and 2.9999999999999996
+    from Python, from Math.hypot against math.hypot. Its CI and p still come
+    from each binding's own t distribution, so --json holds only spread to
+    the bit; test_cli_compare_parity holds the rest to 1e-9."""
+    args = ["compare", "--baseline", scores("b.json", base), "--variant", scores("v.json", var), "--target", target]
+    js, py = run_both(args + (["--json"] if as_json else []))
+    assert js.returncode == py.returncode == 0, (js.stderr, py.stderr)
+    if as_json:
+        assert json.loads(js.stdout)["spread"] == json.loads(py.stdout)["spread"] == 3
+    else:
+        assert js.stdout == py.stdout
+        assert "mean 4276460.51" in py.stdout
+
+
 def test_cli_objects_pair_by_item_id(scores):
     base = scores("b.json", {"q1": 40, "q2": 55, "q3": 62, "q4": 70, "q5": 78})
     var = scores("v.json", {"q5": 80, "q1": 42, "q2": 57, "q3": 63, "q4": 72})

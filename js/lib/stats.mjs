@@ -418,13 +418,14 @@ export function stats(values) {
   // Sum deviations from the first value: a constant array's mean is then that
   // value exactly, whatever n. A plain sum / n drifts by an ulp with n, so two
   // arms at the same 0.1 would differ by 1e-17 and read as significant.
-  // Scores more than DBL_MAX apart overflow those deviations; take the plain
-  // mean there, and deviations from it.
+  // Scores more than DBL_MAX apart overflow those deviations, and huge ones
+  // their sum; take the mean there as the sum of each score / n, which cannot
+  // overflow, and deviations from it. Every sum is exactSum, as in Python.
   let v0 = values[0];
-  let offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  let offset = exactSum(values.map((v) => v - v0)) / n;
   if (!Number.isFinite(v0 + offset)) {
     v0 = 0;
-    offset = values.reduce((s, v) => s + v, 0) / n;
+    offset = exactSum(values.map((v) => v / n));
   }
   const mean = v0 + offset;
   let min = values[0], max = values[0];
@@ -435,7 +436,8 @@ export function stats(values) {
   // Identical values have zero spread, up to floating-point dust (0.1 + 0.2
   // vs 0.3); don't let rounding say otherwise.
   const flat = max - min <= 8 * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max));
-  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - v0 - offset) ** 2, 0) / (n - 1) : 0;
+  const square = (v) => (v - v0 - offset) * (v - v0 - offset);
+  const variance = n > 1 && !flat ? exactSum(values.map(square)) / (n - 1) : 0;
   const std = Math.sqrt(variance);
   const cv = mean !== 0 ? (std / Math.abs(mean)) * 100 : 0;
   const se = n > 1 ? std / Math.sqrt(n) : 0;

@@ -156,19 +156,23 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
     # Sum deviations from the first value: a constant array's mean is then that
     # value exactly, whatever n. A plain mean drifts by an ulp with n, so two
     # arms at the same 0.1 would differ by 1e-17 and read as significant.
-    # Scores more than DBL_MAX apart overflow those deviations; take the plain
-    # mean there, and the std of the scores themselves.
+    # Scores more than DBL_MAX apart overflow those deviations, and huge ones
+    # their sum; take the mean there as the sum of each score / n, which cannot
+    # overflow, and deviations from it. Every sum is exact_sum, as in JS.
+    v0 = float(arr[0])
     with np.errstate(over="ignore", invalid="ignore"):
-        dev = arr - arr[0]
-        mean = float(arr[0]) + float(dev.mean())
-    if not isfinite(mean):
-        mean = float(arr.mean())
-        dev = arr
+        offset = exact_sum((arr - v0).tolist()) / n
+        if not isfinite(v0 + offset):
+            v0 = 0.0
+            offset = exact_sum((arr / n).tolist())
+        dev = arr - v0 - offset
+        squares = (dev * dev).tolist()
+    mean = v0 + offset
     # Identical values have zero spread, up to floating-point dust (0.1 + 0.2
     # vs 0.3); don't let rounding say otherwise.
     lo, hi = float(arr.min()), float(arr.max())
     flat = hi - lo <= 8 * np.finfo(float).eps * max(abs(lo), abs(hi))
-    std = float(dev.std(ddof=1)) if n > 1 and not flat else 0.0
+    std = sqrt(exact_sum(squares) / (n - 1)) if n > 1 and not flat else 0.0
     cv = (std / abs(mean)) * 100 if mean != 0 else 0.0
     se = std / sqrt(n) if n > 1 else 0.0
     t = t_critical(n - 1) if n > 1 else 0.0
@@ -276,7 +280,9 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
     item difficulty, so it detects a shift with far fewer items than an
     unpaired test. For independent full runs, use welch_t_test.
 
-    Uses scipy.stats.ttest_rel for t and p. Effect size is Cohen's dz
+    t is the mean difference over its standard error, both from exact sums
+    as in JS, and p comes from scipy's t distribution; the cross-validation
+    suite holds both to scipy.stats.ttest_rel. Effect size is Cohen's dz
     (|mean difference| / std of differences), with sentinel 99 when every
     difference is identical and nonzero (0 when the arms are identical),
     with p 0 (or 1). verdict() reports dz, p and the CI as None there
@@ -310,11 +316,11 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
             n=d.n,
         )
 
-    result = sp.ttest_rel(a, b)
+    t = d.mean / d.se
     return PairedResult(
-        t=float(result.statistic),
+        t=t,
         df=df,
-        p=float(result.pvalue),
+        p=p_value(abs(t), df),
         diff=d.mean,
         se=d.se,
         dz=abs(d.mean) / d.std,

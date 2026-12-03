@@ -44,6 +44,7 @@ from eval_kit.stats import (
     required_n,
     required_n_paired,
     t_critical,
+    verdict,
     welch_t_test,
 )
 
@@ -258,6 +259,66 @@ def test_exact_sum_matches_math_fsum_on_random_hard_sums():
         got = list(pool.map(lambda v: run_js("exactSum", v), cases))
     for values, js in zip(cases, got, strict=True):
         assert _same_float(js, math.fsum(values)), values
+
+
+def _large_arm(rng: random.Random, scale: float, n: int) -> list[float]:
+    return [round(scale * (1 + 0.1 * rng.gauss(0, 1)), 2) for _ in range(n)]
+
+
+def test_means_spreads_and_paired_t_are_the_same_float_on_large_scores():
+    """Regression: from scores near 4e6 with 8 or more per arm, numpy's
+    pairwise sum and JS's running sum differed in the last bit, and so did the
+    printed mean, shift and spread. Every sum is now exact in both, and every
+    square a product, so these fields match to the bit. A seeded sweep of 1e3
+    to 1e12, bounded in time."""
+    rng = random.Random(4276460)
+    cases = []
+    for k in range(3, 13):
+        for n in (8, 9, 17, 64, 129, 200):
+            a, b = _large_arm(rng, 10.0**k, n), _large_arm(rng, 10.0**k * 1.01, n)
+            cases.append((a, b))
+
+    # Short arms where ** 2 (C pow) and x * x round apart in Welch's df.
+    cases.append(([88, 55, 82], [65, 63, 30]))
+
+    def both(case: tuple[list[float], list[float]]) -> tuple[Any, ...]:
+        a, b = case
+        js = ("stats", [a]), ("welchTTest", [a, b]), ("verdict", [a, b, {"target": 1}]), ("pairedTTest", [a, b])
+        return tuple(run_js(fn, *args) for fn, args in js)
+
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(both, cases))
+    for (a, b), (js_stats, js_welch, js_verdict, js_paired) in zip(cases, got, strict=True):
+        py_stats, py_welch = descriptive_stats(a), welch_t_test(a, b)
+        py_verdict, py_paired = verdict(a, b, 1), paired_t_test(a, b)
+        assert py_stats is not None and py_welch is not None
+        assert py_verdict is not None and py_paired is not None
+        pairs = [
+            (js_welch["se"], py_welch.se),
+            (js_welch["df"], py_welch.df),
+            (js_welch["t"], py_welch.t),
+            (js_stats["mean"], py_stats.mean),
+            (js_stats["std"], py_stats.std),
+            (js_verdict["shift"], py_verdict.shift),
+            (js_verdict["spread"], py_verdict.spread),
+            (js_paired["diff"], py_paired.diff),
+            (js_paired["sdDiff"], py_paired.sd_diff),
+            (js_paired["t"], py_paired.t),
+        ]
+        assert all(_same_float(js, py) for js, py in pairs), (a, b, pairs)
+
+
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+@pytest.mark.parametrize(
+    "values",
+    [[1e308, 1e308, -1e308, -1e308], [-1e308, -1e308, 1e308, 1e308], [0, 1e308, 1e308], [0, BIG, BIG], [1e308, 1e308]],
+)
+def test_mean_is_the_same_finite_float_when_the_sums_overflow(values):
+    """A partial sum of the deviations, and of the scores, passes DBL_MAX, so
+    both bindings take the mean as the exact sum of score / n."""
+    js, py = run_js("stats", values), descriptive_stats(values)
+    assert py is not None
+    assert _same_float(js["mean"], py.mean) and math.isfinite(py.mean)
 
 
 # ---------------------------------------------------------------------------
