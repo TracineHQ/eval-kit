@@ -634,6 +634,8 @@ def test_approx_p_value_alias_parity():
         35,
         99,
         100,
+        300,
+        301,
         500,
         501,
         550,
@@ -656,10 +658,10 @@ def test_t_critical_parity(df):
 
 @pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
 def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
-    """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
-    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 1e-5
-    at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
-    assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), rel=0, abs=1e-15)
+    """Past df 300 JS sums the t quantile's expansion in 1/df. Bisection on
+    pValue, which loses about df * eps, was off by 1e-9 at df 1e8, 1e-5 at
+    df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
+    assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 
 def test_t_critical_nonpositive_df_returns_zero():
