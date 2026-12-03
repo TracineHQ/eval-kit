@@ -107,9 +107,9 @@ answers "at what n is the result a call, if the spread holds?", so it is larger.
 | `cant_tell` (underpowered) | The CI includes both zero and a shift of target in either direction | Not yet. Give the n the CLI reports: at the spread seen so far, the result at that n should be a call. A noisier fresh run can still come back can't tell with a new n; run fresh at that n, never top up. With arms of unequal size the CLI can give no n and say to add runs: rerun both arms fresh at one size, at least `needed` from `--json`. Do not call it a null result, and do not ship or revert on it. |
 | `cant_tell` (zero spread) | Every run in both arms, or every item difference, is identical | Almost always a broken harness. Stop and inspect it before interpreting anything. The CI, p, and effect size are undefined (null in `--json`); do not put numbers on them. |
 
-If the output also warns that every run in one arm scored the same (`constantArm` in JSON), the
-verdict stands, but lead with the warning: that arm is at a ceiling or its harness is broken. Ask
-which before anyone acts on the verdict.
+If the output also warns that every run or item in one arm scored the same (`constantArm` in
+JSON), the verdict stands, but lead with the warning: that arm is at a ceiling or its harness is
+broken. Ask which before anyone acts on the verdict.
 
 On a small paired suite, count the items that went up and the items that went down before
 reporting `improved` or `no_change`. When a few items carry the shift while the rest hold still,
