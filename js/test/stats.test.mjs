@@ -15,6 +15,7 @@ import {
   approxPValue,
   tCritical,
   verdict,
+  exactSum,
 } from '../lib/stats.mjs';
 
 // ---------------------------------------------------------------------------
@@ -172,6 +173,52 @@ test('stats() and welchTTest() take the plain mean when scores are more than DBL
     const r = welchTTest(x, y);
     assert.ok(Number.isFinite(r.diff) && Math.sign(r.diff) === sign, String(r.diff));
     assert.ok(Number.isNaN(r.t) && Number.isNaN(r.p));
+  }
+});
+
+// Hard sums and the float Python's exact_sum (math.fsum) gives for each. The
+// cross-validation suite holds the JS sum to Python's on the same inputs.
+const EXACT_SUMS = [
+  ['empty', [], 0],
+  ['negative zero', [-0], 0],
+  ['0.1 + 0.2 + 0.3, 0.6000000000000001 summed left to right', [0.1, 0.2, 0.3], 0.6],
+  ['ten tenths', Array(10).fill(0.1), 1],
+  ['cancellation', [1, 1e100, 1, -1e100], 2],
+  ['cancellation at 1e16', [1e16, 1, -1e16], 1],
+  ['half to even across partials', [1e-16, 1, 1e16], 1e16 + 2],
+  ['1e308 mix', [1e308, -1e308, 1e308], 1e308],
+  ['1e308 mix whose partial sum overflows', [1e308, 1e308, -1e308, -1e308], 0],
+  ['DBL_MAX mix whose partial sum overflows', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE], Number.MAX_VALUE],
+  ['overflow', [1e308, 1e308], Infinity],
+  ['negative overflow', [-1e308, -1e308], -Infinity],
+  ['subnormals', [5e-324, 5e-324, 5e-324], 1.5e-323],
+  ['a subnormal left by cancellation', [1, 1e-320, -1], 1e-320],
+  ['the smallest normal less a subnormal', [2.2250738585072014e-308, -5e-324], 2.225073858507201e-308],
+  ['an infinity', [Infinity, 1], Infinity],
+  ['infinities of both signs', [Infinity, -Infinity], NaN],
+  ['NaN', [1, NaN], NaN],
+];
+
+test('exactSum() gives the correctly rounded sum on hard cases', () => {
+  for (const [label, values, expected] of EXACT_SUMS) assert.equal(exactSum(values), expected, label);
+});
+
+test('exactSum() matches an exact BigInt sum on random mixed magnitudes', () => {
+  // Each value is m * 2^k with |m| < 2^53, so the true sum is an exact BigInt
+  // in units of 2^kMin, and Number() of it rounds once, half to even.
+  let seed = 12345;
+  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let trial = 0; trial < 500; trial++) {
+    const terms = Array.from({ length: 1 + Math.floor(rand() * 40) }, () => {
+      const m = Math.floor(rand() * 2 ** 26) * 2 ** 27 + Math.floor(rand() * 2 ** 27);
+      return { m: rand() < 0.5 ? -m : m, k: Math.floor(rand() * 200) - 100 };
+    });
+    // Some cancellation: half the time, repeat a term with the opposite sign.
+    if (rand() < 0.5) terms.push({ m: -terms[0].m, k: terms[0].k });
+    const kMin = Math.min(...terms.map((t) => t.k));
+    const exact = terms.reduce((s, t) => s + BigInt(t.m) * 2n ** BigInt(t.k - kMin), 0n);
+    const values = terms.map((t) => t.m * 2 ** t.k);
+    assert.equal(exactSum(values), Number(exact) * 2 ** kMin, JSON.stringify(values));
   }
 });
 

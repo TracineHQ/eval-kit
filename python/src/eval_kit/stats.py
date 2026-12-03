@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import ceil, copysign, hypot, inf, isfinite, sqrt
+from math import ceil, copysign, fsum, hypot, inf, isfinite, nan, sqrt
 from typing import Literal
 
 import numpy as np
@@ -118,6 +118,25 @@ def t_critical(df: float) -> float:
     if df <= 0:
         return 0.0
     return float(sp.t.ppf(0.975, df))
+
+
+def exact_sum(values: Sequence[float]) -> float:
+    """The sum of values, correctly rounded: math.fsum. The JS binding's
+    exactSum ports the same algorithm, so both give the same float. A pairwise
+    or running sum can differ from it in the last bit, which at scores near
+    4e6 is the last digit the CLI prints.
+
+    NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
+    Where a partial sum passes DBL_MAX (fsum raises there too), it halves
+    every value and doubles the sum back: the sum, or the infinity it rounds
+    to. A value under 2^-1021 can lose its last bit to that halving.
+    """
+    try:
+        return fsum(values)
+    except OverflowError:
+        return 2 * exact_sum([v / 2 for v in values])
+    except ValueError:
+        return nan
 
 
 def descriptive_stats(values: Sequence[float]) -> Stats | None:

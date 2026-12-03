@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import sys
 from dataclasses import asdict
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -22,6 +24,7 @@ from eval_kit.cli import JSON_KEYS, main
 from eval_kit.stats import (
     approx_p_value,
     descriptive_stats,
+    exact_sum,
     p_value,
     paired_t_test,
     required_n,
@@ -189,6 +192,54 @@ def test_descriptive_stats_and_welch_t_test_take_the_plain_mean_when_scores_are_
         assert r is not None
         assert math.isfinite(r.diff) and math.copysign(1, r.diff) == sign, r.diff
         assert math.isnan(r.t) and math.isnan(r.p)
+
+
+# Hard sums and the float exact_sum (math.fsum) gives for each. The
+# cross-validation suite holds the JS sum to this one on the same inputs.
+EXACT_SUMS = [
+    ("empty", [], 0.0),
+    ("negative zero", [-0.0], 0.0),
+    ("0.1 + 0.2 + 0.3, 0.6000000000000001 summed left to right", [0.1, 0.2, 0.3], 0.6),
+    ("ten tenths", [0.1] * 10, 1.0),
+    ("cancellation", [1, 1e100, 1, -1e100], 2.0),
+    ("cancellation at 1e16", [1e16, 1, -1e16], 1.0),
+    ("half to even across partials", [1e-16, 1, 1e16], 1e16 + 2),
+    ("1e308 mix", [1e308, -1e308, 1e308], 1e308),
+    ("1e308 mix whose partial sum overflows", [1e308, 1e308, -1e308, -1e308], 0.0),
+    (
+        "DBL_MAX mix whose partial sum overflows",
+        [sys.float_info.max, sys.float_info.max, -sys.float_info.max],
+        sys.float_info.max,
+    ),
+    ("overflow", [1e308, 1e308], math.inf),
+    ("negative overflow", [-1e308, -1e308], -math.inf),
+    ("subnormals", [5e-324, 5e-324, 5e-324], 1.5e-323),
+    ("a subnormal left by cancellation", [1, 1e-320, -1], 1e-320),
+    ("the smallest normal less a subnormal", [2.2250738585072014e-308, -5e-324], 2.225073858507201e-308),
+    ("an infinity", [math.inf, 1], math.inf),
+    ("infinities of both signs", [math.inf, -math.inf], math.nan),
+    ("NaN", [1, math.nan], math.nan),
+]
+
+
+def test_exact_sum_gives_the_correctly_rounded_sum_on_hard_cases():
+    for label, values, expected in EXACT_SUMS:
+        got = exact_sum(values)
+        assert got == expected or (math.isnan(got) and math.isnan(expected)), label
+        assert math.copysign(1, got) == math.copysign(1, expected) or math.isnan(got), label
+
+
+def test_exact_sum_matches_an_exact_fraction_sum_on_random_mixed_magnitudes():
+    # Each value is m * 2^k with |m| < 2^53, so Fraction sums it exactly and
+    # float() of that rounds once, half to even.
+    rng = random.Random(12345)
+    for _ in range(500):
+        terms = [(rng.randrange(-(2**53) + 1, 2**53), rng.randrange(-100, 100)) for _ in range(rng.randint(1, 40))]
+        # Some cancellation: half the time, repeat a term with the opposite sign.
+        if rng.random() < 0.5:
+            terms.append((-terms[0][0], terms[0][1]))
+        values = [math.ldexp(m, k) for m, k in terms]
+        assert exact_sum(values) == float(sum(Fraction(v) for v in values)), values
 
 
 def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():

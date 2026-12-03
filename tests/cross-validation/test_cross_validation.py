@@ -23,9 +23,12 @@ Run (from repo root):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
+import random
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +38,7 @@ from scipy import stats as sp
 from eval_kit.stats import (
     approx_p_value,
     descriptive_stats,
+    exact_sum,
     p_value,
     paired_t_test,
     required_n,
@@ -191,6 +195,69 @@ def test_scores_more_than_dbl_max_apart_take_the_plain_mean_in_both():
         assert js["glassD"] == py.glass_d
         assert math.isnan(js["t"]) and math.isnan(py.t)
         assert math.isnan(js["p"]) and math.isnan(py.p)
+
+
+# ---------------------------------------------------------------------------
+# exact sums: the same float in both bindings
+# ---------------------------------------------------------------------------
+
+BIG = 1.7976931348623157e308
+
+# Hard sums, including the ones where math.fsum raises and exact_sum falls back.
+HARD_SUMS = [
+    [],
+    [-0.0],
+    [0.1, 0.2, 0.3],
+    [0.1] * 10,
+    [1, 1e100, 1, -1e100],
+    [1e-16, 1, 1e16],
+    [1e308, -1e308, 1e308],
+    [1e308, 1e308, -1e308, -1e308],
+    [BIG, BIG, -BIG],
+    [1e308, 1e308],
+    [-1e308, -1e308],
+    [5e-324, 5e-324, 5e-324],
+    [1, 1e-320, -1],
+    [2.2250738585072014e-308, -5e-324],
+    [math.inf, 1],
+    [math.inf, -math.inf],
+    [1, math.nan],
+]
+
+
+def _same_float(x: float, y: float) -> bool:
+    """Bit for bit: equal with the same sign of zero, or both NaN. JSON from
+    the bridge prints an integral float under 1e21 as digits, read back as an
+    int, so take both as floats first."""
+    x, y = float(x), float(y)
+    if math.isnan(x) or math.isnan(y):
+        return math.isnan(x) and math.isnan(y)
+    return x == y and math.copysign(1, x) == math.copysign(1, y)
+
+
+@pytest.mark.parametrize("values", HARD_SUMS, ids=[str(v) for v in HARD_SUMS])
+def test_exact_sum_is_the_same_float_in_both(values):
+    js, py = run_js("exactSum", values), exact_sum(values)
+    assert _same_float(js, py), (js, py)
+    # Where fsum raises, exact_sum's fallback is pinned in the unit tests.
+    with contextlib.suppress(OverflowError, ValueError):
+        assert _same_float(py, math.fsum(values))
+
+
+def test_exact_sum_matches_math_fsum_on_random_hard_sums():
+    """Mixed magnitudes with cancellation, where a running or pairwise sum
+    loses digits: the JS port gives math.fsum's float on every one."""
+    rng = random.Random(20261202)
+    cases = []
+    for _ in range(40):
+        values = [rng.choice([-1, 1]) * rng.random() * 10.0 ** rng.randint(-20, 20) for _ in range(rng.randint(2, 60))]
+        values += [-v for v in rng.sample(values, len(values) // 3)]
+        rng.shuffle(values)
+        cases.append(values)
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda v: run_js("exactSum", v), cases))
+    for values, js in zip(cases, got, strict=True):
+        assert _same_float(js, math.fsum(values)), values
 
 
 # ---------------------------------------------------------------------------

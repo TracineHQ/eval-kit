@@ -333,6 +333,76 @@ function smallestN(guess, test) {
 }
 
 /**
+ * The sum of values, correctly rounded: the same float as Python's math.fsum,
+ * so both bindings agree. A running sum can differ from it in the last bit,
+ * which at scores near 4e6 is the last digit the CLI prints.
+ *
+ * A port of CPython's math.fsum (math_fsum in Modules/mathmodule.c), which is
+ * Hettinger's msum recipe after Shewchuk, "Adaptive Precision Floating-Point
+ * Arithmetic and Fast Robust Geometric Predicates" (1997). The running sum is
+ * a list of non-overlapping partials, smallest first; each value goes in
+ * exactly with a two-sum, and the sum is rounded once, half to even.
+ *
+ * NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
+ * Where a partial sum passes DBL_MAX (fsum raises there too), it halves every
+ * value and doubles the sum back: the sum, or the infinity it rounds to. A
+ * value under 2^-1021 can lose its last bit to that halving.
+ *
+ * @param {number[]} values
+ * @returns {number} The correctly rounded sum; 0 for an empty array
+ */
+export function exactSum(values) {
+  const partials = [];
+  let special = 0; // NaNs and infinities, added as IEEE adds them
+  for (const value of values) {
+    let x = value;
+    let i = 0;
+    for (let j = 0; j < partials.length; j++) {
+      let y = partials[j];
+      if (Math.abs(x) < Math.abs(y)) {
+        const t = x;
+        x = y;
+        y = t;
+      }
+      const hi = x + y;
+      const lo = y - (hi - x);
+      if (lo !== 0) partials[i++] = lo;
+      x = hi;
+    }
+    partials.length = i;
+    if (x === 0) continue;
+    if (Number.isFinite(x)) {
+      partials.push(x);
+    } else if (Number.isFinite(value)) {
+      return 2 * exactSum(values.map((v) => v / 2));
+    } else {
+      special += value;
+      partials.length = 0;
+    }
+  }
+  if (special !== 0) return special;
+  let n = partials.length;
+  if (n === 0) return 0;
+  let hi = partials[--n];
+  let lo = 0;
+  while (n > 0) {
+    const x = hi;
+    const y = partials[--n];
+    hi = x + y;
+    lo = y - (hi - x);
+    if (lo !== 0) break;
+  }
+  // Half-even rounding across partials: [1e-16, 1, 1e16] rounds up to
+  // 1e16 + 2, since the 1e-16 puts the 1 past the halfway point.
+  if (n > 0 && ((lo < 0 && partials[n - 1] < 0) || (lo > 0 && partials[n - 1] > 0))) {
+    const y = lo * 2;
+    const x = hi + y;
+    if (y === x - hi) hi = x;
+  }
+  return hi;
+}
+
+/**
  * Descriptive statistics with 95% confidence interval.
  * Uses Bessel's correction (n-1) for sample variance.
  * At n = 1, std, se and ciMargin are 0 by construction (no spread estimate),
