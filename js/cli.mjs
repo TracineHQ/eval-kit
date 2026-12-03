@@ -234,6 +234,9 @@ function parseNonNegative(raw, name) {
 // ~1e-15, which can straddle a display rounding boundary, so settle the value
 // at 9 decimals first. Ties away from zero, no negative zero.
 const fixed = (x, digits) => (Number(x.toFixed(9)) + 0).toFixed(digits);
+// Keep the ordinary display, but show two significant digits when a real
+// spread would otherwise look exactly zero.
+const spreadText = (x) => x !== 0 && fixed(x, 2) === '0.00' ? x.toExponential(1) : fixed(x, 2);
 const signed = (x, digits) => ((x + 0 >= 0 ? '+' : '') + fixed(x, digits));
 const pText = (p) => (p < 0.001 ? '< 0.001' : fixed(p, 3));
 
@@ -256,7 +259,7 @@ function compareText(v, sa, sb) {
     `  shift     ${signed(v.shift, 2)}  95% CI ${ci}`,
     `  p         ${p}`,
     `  ${v.effectName.padEnd(8)}  ${effect}`,
-    `  spread    ${fixed(v.spread, 2)} (${v.design === 'paired' ? 'sd of differences' : 'pooled std'})`,
+    `  spread    ${spreadText(v.spread)} (${v.design === 'paired' ? 'sd of differences' : 'pooled std'})`,
     `  target    ${v.target} (${v.lowerIsBetter ? 'lower' : 'higher'} is better)`,
     '',
   ];
@@ -440,7 +443,7 @@ function runPower(opts) {
   if (paired && nBaseline !== null) pilotSize = ` from ${nBaseline} items`;
   else if (nVariant !== null) pilotSize = ` from ${nBaseline} and ${nVariant} runs`;
   else if (nBaseline !== null) pilotSize = ` from ${nBaseline} runs`;
-  const lines = [`${needed} ${unit} to detect a ${target}-point shift (${what} ${fixed(spread, 2)}${pilotSize}, 80% power, alpha 0.05)`];
+  const lines = [`${needed} ${unit} to detect a ${target}-point shift (${what} ${spreadText(spread)}${pilotSize}, 80% power, alpha 0.05)`];
   if (constant) {
     lines.push(`${constant}. That is ${spread === 0 && paired ? 'usually' : 'a ceiling or'} a broken harness;`);
     lines.push(

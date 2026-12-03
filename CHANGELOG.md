@@ -27,6 +27,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The text output no longer prints a real spread under 0.005 as `0.00`, which read as the
+  zero-spread case. `compare`'s `spread` line and `power`'s std or sd of differences now show
+  two significant digits there (`4.5e-3`), the same in both CLIs. Zero still prints `0.00`.
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
   them. JS read a dash inside a short-flag cluster (`-h-`) as the end of the options and printed
   help; both now say `unknown option: --` and exit 2. Python took a dash and a non-ASCII digit

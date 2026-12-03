@@ -818,6 +818,17 @@ function cliJson(...args) {
 const PILOT_BASE = [80.1, 82.4, 79.0, 83.5];
 const PILOT_VARI = [83.9, 81.2, 86.0, 84.7];
 
+test('cli: small nonzero paired spread stays visible', () => {
+  // Mirrored in python/tests/test_stats.py.
+  const base = scoreFile({ a: 0.70, b: 0.75, c: 0.80, d: 0.72, e: 0.78 });
+  const vari = scoreFile({ a: 0.73, b: 0.78, c: 0.84, d: 0.75, e: 0.81 });
+  for (const command of ['compare', 'power']) {
+    const r = cli(command, '--baseline', base, '--variant', vari, '--target', '0.03');
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /sd of differences 4\.5e-3|spread    4\.5e-3/);
+  }
+});
+
 test('cli: an unexpected exception exits 2 with one line, not a stack trace', async () => {
   // Regression: it escaped main(), so Node printed a stack trace and exited 1,
   // which --gate reads as regressed.

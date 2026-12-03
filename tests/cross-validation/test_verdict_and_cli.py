@@ -17,6 +17,7 @@ import math
 import os
 import random
 import statistics
+import struct
 import subprocess
 import sys
 import threading
@@ -27,6 +28,7 @@ from typing import Any
 import pytest
 from scipy import stats as sp
 
+from eval_kit.cli import _spread_text
 from eval_kit.stats import paired_t_test, verdict
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -368,6 +370,66 @@ def scores(tmp_path):
         return str(path)
 
     return write
+
+
+@pytest.mark.parametrize("paired", [False, True], ids=["welch", "paired"])
+@pytest.mark.parametrize("command", ["compare", "power"])
+def test_cli_small_nonzero_spread_is_visible_in_both_designs(scores, paired, command):
+    base = [0.700, 0.701, 0.702, 0.703, 0.704]
+    variant = [0.730, 0.731, 0.733, 0.733, 0.734]
+    args = [
+        command,
+        "--baseline",
+        scores("b.json", base),
+        "--variant",
+        scores("v.json", variant),
+        "--target",
+        "0.03",
+    ]
+    if paired:
+        args.append("--paired")
+    js, py = run_both(args)
+    assert js.returncode == py.returncode == 0, (js.stderr, py.stderr)
+    assert js.stdout == py.stdout
+    spread = next(
+        line for line in js.stdout.splitlines() if "spread    " in line or " std " in line or "differences " in line
+    )
+    assert "0.00" not in spread, spread
+
+
+def test_spread_formatters_match_on_seeded_doubles():
+    """Exercise the production helpers, including subnormals and rounding edges."""
+    rng = random.Random(20261203)
+    values = [0.0, 0.005, 0.004999999999999999, 0.0045, 0.00125, 1e-12, 5e-324]
+    while len(values) < 20007:
+        value = struct.unpack(">d", rng.getrandbits(64).to_bytes(8, "big"))[0]
+        if 0 < value < 0.005:
+            values.append(value)
+    for _ in range(20000):
+        value = struct.unpack(">d", rng.getrandbits(64).to_bytes(8, "big"))[0]
+        if math.isfinite(value) and value >= 0:
+            values.append(value)
+    source = JS_CLI.read_text()
+    helpers = "\n".join(
+        next(line for line in source.splitlines() if line.startswith(f"const {name} ="))
+        for name in ("fixed", "spreadText")
+    )
+    script = (
+        "const {readFileSync} = require('node:fs');\n"
+        + helpers
+        + "\nconsole.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(spreadText)));"
+    )
+    js = subprocess.run(
+        ["node", "-e", script],
+        input=json.dumps(values),
+        text=True,
+        capture_output=True,
+        check=True,
+        cwd=REPO,
+    )
+    rendered = json.loads(js.stdout)
+    assert rendered == [_spread_text(x) for x in values]
+    assert rendered[:7] == ["0.00", "0.01", "0.01", "4.5e-3", "1.3e-3", "1.0e-12", "4.9e-324"]
 
 
 @pytest.mark.parametrize("label,base,var,opts", VERDICT_CASES, ids=[c[0] for c in VERDICT_CASES])
