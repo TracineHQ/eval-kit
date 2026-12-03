@@ -403,6 +403,16 @@ def _fixed(x: float, digits: int) -> str:
     return _to_fixed(float(_to_fixed(x, 9)) + 0.0, digits)
 
 
+def _spread_text(x: float) -> str:
+    """Show two significant digits if fixed-point text would hide a spread."""
+    ordinary = _fixed(x, 2)
+    if x == 0 or ordinary != "0.00":
+        return ordinary
+    with localcontext() as ctx:
+        ctx.rounding = ROUND_HALF_UP
+        return format(Decimal(x), ".1e")
+
+
 def _signed(x: float, digits: int) -> str:
     return ("+" if x + 0.0 >= 0 else "") + _fixed(x, digits)
 
@@ -450,7 +460,7 @@ def _compare_text(v: VerdictResult, mean_a: float, mean_b: float) -> str:
         f"  shift     {_signed(v.shift, 2)}  95% CI {ci}",
         f"  p         {p}",
         f"  {v.effect_name.ljust(8)}  {effect}",
-        f"  spread    {_fixed(v.spread, 2)} ({'sd of differences' if v.design == 'paired' else 'pooled std'})",
+        f"  spread    {_spread_text(v.spread)} ({'sd of differences' if v.design == 'paired' else 'pooled std'})",
         f"  target    {target} ({'lower' if v.lower_is_better else 'higher'} is better)",
         "",
     ]
@@ -680,7 +690,7 @@ def _run_power(args: Args) -> int:
     n = _num(float(needed))
     lines = [
         f"{n} {unit} to detect a {_num(target)}-point shift "
-        f"({what} {_fixed(spread, 2)}{pilot_size}, 80% power, alpha 0.05)"
+        f"({what} {_spread_text(spread)}{pilot_size}, 80% power, alpha 0.05)"
     ]
     if constant:
         lines.append(f"{constant}. That is {'usually' if paired else 'a ceiling or'} a broken harness;")

@@ -844,6 +844,16 @@ PILOT_BASE = [80.1, 82.4, 79.0, 83.5]
 PILOT_VARI = [83.9, 81.2, 86.0, 84.7]
 
 
+def test_cli_small_nonzero_paired_spread_stays_visible(cli, score_file):
+    # Mirrored in js/test/stats.test.mjs.
+    base = score_file({"a": 0.70, "b": 0.75, "c": 0.80, "d": 0.72, "e": 0.78})
+    vari = score_file({"a": 0.73, "b": 0.78, "c": 0.84, "d": 0.75, "e": 0.81})
+    for command in ("compare", "power"):
+        code, out, err = cli(command, "--baseline", base, "--variant", vari, "--target", "0.03")
+        assert code == 0, err
+        assert "4.5e-3" in out
+
+
 def test_cli_power_sizes_two_arrays_as_independent_runs_from_the_pooled_std(cli, cli_json, score_file):
     # Regression: 0.1.0 paired two arrays by index, answered in items, and
     # refused unequal lengths with a --paired error nobody had asked for.
