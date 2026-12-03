@@ -13,6 +13,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   the largest double, where `math.fsum` raises, both sum exactly and round once: the sum, or the
   infinity it rounds to.
 
+### Changed
+
+- The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
+  the PyPI files against the same list. CI pins uv and requires every CI job, including the
+  dependency floor, through one `ci-ok` check.
+
 ### Fixed
 
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
