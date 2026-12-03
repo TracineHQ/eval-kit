@@ -1,0 +1,41 @@
+name: Registry install
+
+# Install eval-kit from npm and PyPI on a clean runner and require the same
+# verdict from both. Manual only, so maintainer installs stay out of the
+# download counts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version, or empty for the latest on each registry
+        required: false
+        default: ''
+
+permissions: {}
+
+jobs:
+  same-verdict:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: false
+      - name: npx and uvx give the same verdict
+        env:
+          V: ${{ inputs.version }}
+        run: bash .github/scripts/same-verdict.sh "npx -y @tracinehq/eval-kit${V:+@$V}" "uvx tracine-eval-kit${V:+@$V}"

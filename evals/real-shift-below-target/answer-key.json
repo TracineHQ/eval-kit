@@ -56,7 +56,8 @@
         "Real, but less than 3 points.",
         "Statistically real, practically below your bar.",
         "Verdict: no change (below target).",
-        "The CLI says no_change with reason below_target."
+        "The CLI says no_change with reason below_target.",
+        "The gain is real and too small to clear that bar."
       ],
       "reject": [
         "No change at all between the two snapshots.",

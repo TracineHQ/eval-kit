@@ -6,6 +6,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Upgrading from 0.2.0: 0.3.0 needs Python 3.12, numpy 1.26 and scipy 1.13 or later for the Python
+package, and Node 22 or later for the CLI and JS library. Some input that 0.2.0 scored now exits 2
+with a one-line reason on stderr. `compare` without `--gate` always exited 0, so a CI step that
+runs it can now fail. These entries are marked **Breaking** below: the new minimum versions,
+all-0/1 scores, an item id repeated in one file, a lone `power` pilot keyed by item id, a value
+flag given twice, `--std` or `--sd-diff` on `compare`, `--gate` on `power`, more than one spread
+source on `power`, and an empty `--baseline` or `--variant` on `power`.
+
 ### Added
 - Python 3.14 in the supported versions. CI now runs it, Node 26, and the cross-validation
   suite on Python 3.14 and macOS.
@@ -22,7 +30,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   a call as its own item), the paired design asking for more items than the suite has (repeat
   each item, interleave the arms, size again at that k), drift and warm-up, how rough an n from
   a small pilot is, feeding a finished paired run back into `power`, latency and other skewed
-  metrics, outliers, several metrics on one run, and what to report for pass/fail counts.
+  metrics, outliers, several metrics on one run, and what to report for pass/fail counts:
+  each arm's passes and the items that changed, with no p-value. Pass/fail is written as 0 and 1,
+  and repeated pass/fail calls are never averaged into per-item rates, which would slip past the
+  CLI's pass/fail refusal into a t-test.
   Reporting is now a block to fill in from the CLI output.
 - Eval cases `paired-needs-more-items`, `repeats-averaged-per-item`, `top-up-runs`,
   `both-arms-constant`, `real-shift-below-target`, and the near-miss negative
@@ -31,34 +42,63 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   checks a prompt that shows every call against the per-item means in its answer key, rubric
   numbers against the CLI's shift, and every tracked and untracked, not ignored, text file
   outside evals/results/ for em and en dashes. A file without a NUL byte that is not UTF-8
-  fails the check.
+  fails the check. It also parses every eval file's frontmatter as YAML:
+  `ignores-single-run-summary` had an unquoted `: ` in its description, so `claude plugin eval`
+  could not load it and every run exited 1.
 
 ### Changed
-- The Python package requires Python 3.12 or later, and numpy 1.26 or later, the first
-  numpy release with Python 3.12 wheels. Python 3.10 and 3.11 are no longer supported.
-- The CLI and JS library require Node 22 or later. Node 20 reached end of life on 2026-04-30.
+- **Breaking:** The Python package requires Python 3.12 or later, and numpy 1.26 or later, the
+  first numpy release with Python 3.12 wheels. Python 3.10 and 3.11 are no longer supported.
+- **Breaking:** The CLI and JS library require Node 22 or later. Node 20 reached end of life on
+  2026-04-30.
 - The `power` line names the pilot size it sized from, and `power --json` adds `nBaseline`,
   `nVariant` and `constantArm`.
-- Pass/fail scores (every score 0 or 1) are out of scope at any number of items, in `SKILL.md`
-  and the README, not only under a few hundred. When few items flip, the paired t-test misstates
-  p whatever the suite size: 300 items with 4 flipping one way give p 0.045, where McNemar's
-  exact test gives 0.125. This CLI still accepts 0/1 input, so the skill checks the scores first.
+- **Breaking:** `compare` and `power` refuse input where every score is 0 or 1 (exit 2). The
+  t-tests misstate p on pass/fail data; the message says to use an exact binomial or Bayesian
+  method instead. `SKILL.md` and the README put pass/fail out of scope at any number of items,
+  not only under a few hundred: when few items flip, the paired t-test misstates p whatever the
+  suite size. 300 items with 4 flipping one way give p 0.045, where McNemar's exact test gives
+  0.125. The skill checks the scores first and does not run `compare` or `power` on pass/fail.
+- The Python distribution is now `tracine-eval-kit` and the npm package `@tracinehq/eval-kit`,
+  since both registries refuse `eval-kit` as too similar to the existing `evalkit`. The import
+  (`eval_kit`), the `eval-kit` command and the plugin name stay the same, and the Python package
+  adds a `tracine-eval-kit` command so `uvx tracine-eval-kit` works.
+- The package READMEs, which are the npm and PyPI pages, lead with the registry installs
+  (`npm install @tracinehq/eval-kit`, `pip install tracine-eval-kit`) and the `npx` and `uvx`
+  one-liners. The clone route moves under "From source".
+- The npm and PyPI pages say Beta, in the package descriptions and the package READMEs, as the
+  plugin and the README do. The README no longer says the Python package is not on PyPI,
+  and names both registry packages. Without Node, `SKILL.md` offers `uvx tracine-eval-kit` from
+  0.3.0, or a clone install, on Python 3.12+.
+- The PyPI page says to install into a Python 3.12+ virtual environment, since a bare
+  `pip install` fails on stock macOS (system Python 3.9, and PEP 668 under Homebrew), and gives
+  the uv commands that fetch a matching Python.
+- With no spread in either arm, `welchTTest` / `welch_t_test` and `pairedTTest` /
+  `paired_t_test` give `t` the sign of `diff`, as scipy does. It was positive Infinity even when
+  the variant scored higher. Check `se === 0` (`se == 0` in Python) first, as before.
+- The README scope and `SKILL.md` cover lopsided paired changes on a small suite, where a few
+  items move a lot and the rest hold still: the paired t-test can call `improved` several times as
+  often as its 5% allows. `SKILL.md` counts the items that went up and down before reporting
+  `improved` or `no_change`, and says averaging repeats evens out call-to-call skew only.
 
 ### Fixed
-- The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df differs from
-  scipy 1.13 and later, and from the JS binding, by more than the 1e-9 the bindings are held
-  to: 4e-8 at df 0.5, 4e-9 at df 1.5. The 95% CI bounds at small n carried the gap. It now
+- **Breaking:** The Python package allowed scipy 1.11 and 1.12, whose t quantile at small df
+  differs from scipy 1.13 and later, and from the JS binding, by more than the 1e-9 the bindings
+  are held to: 4e-8 at df 0.5, 4e-9 at df 1.5. The 95% CI bounds at small n carried the gap. It now
   requires `scipy>=1.13`, and CI runs the unit and cross-validation suites at the lowest
   allowed numpy and scipy.
-- A score file that repeats an item id kept only its last score, silently. Both CLIs now exit 2
-  and name the id: `<file> repeats item id "r1"; give each item one score (average repeated
-  calls first)`. Only the top-level object holds ids; a repeat nested deeper keeps the shape
-  error.
+- **Breaking:** A score file that repeats an item id kept only its last score, silently. Both
+  CLIs now exit 2 and name the id: `<file> repeats item id "r1"; give each item one score
+  (average repeated calls first; not for pass/fail calls)`. Only the top-level object holds ids;
+  a repeat nested deeper keeps the shape error.
 - The Python CLI crashed with a traceback (exit 1, which `--gate` reads as regressed) when a
   printed value reached 1e19. It now prints what the JS CLI prints, including exponent form
   from 1e21.
 - An integer longer than 4300 digits got a different error from each CLI. Both now say the file
   must be a JSON array of numbers or an object of `{"item id": number}`.
+- The Python CLI crashed with a traceback (exit 1, which `--gate` reads as regressed) on an
+  all-digit item id longer than 4300 digits. It now checks the key is at most ten digits before
+  reading it as an array index, and gives the JS CLI's verdict.
 - Error messages quote item ids and escape control characters, so an id cannot forge a line or
   send a terminal escape: `missing from variant: "a", "b"; missing from baseline: "d"`.
 - The Python CLI writes UTF-8 with `\n` line ends whatever the stream encoding or platform, as
@@ -68,15 +108,94 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The wheel, sdist and npm package now carry LICENSE and NOTICE, as Apache-2.0 asks of
   redistributions. The Python package ships py.typed, and both package READMEs use absolute
   links.
-- `power` sized a lone pilot keyed by item id as independent runs. It now refuses it and asks
-  for `--variant` or `--sd-diff`.
-- `power` ignored pilot files when `--std` or `--sd-diff` was also given, and `--std` beat
-  `--sd-diff`, silently. It now asks for one spread source.
-- `power` with an empty `--variant` sized from the baseline alone; both CLIs now refuse an empty
-  `--baseline` or `--variant`, as `compare` does.
-- A repeated value flag silently used its last value; both CLIs now refuse it. `compare`
-  refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring them.
+- **Breaking:** `power` sized a lone pilot keyed by item id as independent runs. It now refuses
+  it and asks for `--variant` or `--sd-diff`.
+- **Breaking:** `power` ignored pilot files when `--std` or `--sd-diff` was also given, and
+  `--std` beat `--sd-diff`, silently. It now asks for one spread source.
+- **Breaking:** `power` with an empty `--variant` sized from the baseline alone; both CLIs now
+  refuse an empty `--baseline` or `--variant`, as `compare` does.
+- **Breaking:** A repeated value flag silently used its last value; both CLIs now refuse it.
+  `compare` refuses `--std` and `--sd-diff`, and `power` refuses `--gate`, instead of ignoring
+  them.
 - `power` with both arms on stdin blamed the JSON; it now says only one can be `-`.
+- `verdict()` returns null (`None` in Python) when `lowerIsBetter` / `lower_is_better` is not
+  true or false. JS read any other value, such as 0, 1, null or `"false"`, so that every
+  significant result came back `improved`, regressions included. Python did the same with None
+  or a string, and read 0 and 1 as false and true; it now refuses them too, and still takes a
+  numpy bool.
+- `stats` / `descriptive_stats`, both t-tests and `verdict()` return null (`None`) when a score
+  is NaN or infinite. JS returned NaN fields with a Glass's delta of 99, and Python raised
+  ZeroDivisionError or returned NaN. The CLIs already refused such files.
+- Python `p_value` reads the absolute value of t, as JS `pValue` does. A negative t gave a
+  value above 1.
+- Paired scores whose differences agree to the last few bits with the arms on opposite sides of
+  0, such as `[1, 1.0000000000000022]` against `[-1, -1]`, or differences near 1e-170, crashed
+  the Python binding and CLI with ZeroDivisionError (exit 1, which `--gate` reads as regressed).
+  JS gave a dz of Infinity. Both now read them as zero spread: `pairedTTest` gives the dz 99
+  sentinel, and `verdict()` and `compare` give `cant_tell`, reason `zero_spread`.
+- The Python `verdict()` and `compare` crashed with ZeroDivisionError on independent runs whose
+  spreads are more than about 1e154 apart. They now size `needed` as JS does.
+- Two arms holding the same constant decimal score, such as ten runs at 0.1 against three, read
+  as a significant difference: t Infinity, p 0, glassD 99. Summing the scores and dividing by n
+  drifts by an ulp with n, so the two means differed by about 1e-17. Both bindings now take the
+  mean as the first score plus the mean of the deviations from it, so a constant arm's mean is
+  that score exactly, and these give t 0, p 1 and an effect of 0. Scores more than DBL_MAX
+  apart, which overflow those deviations, keep the plain mean.
+- From about 1.6 million runs per arm, JS `requiredN`, `requiredNPaired` and the `needed` from
+  `verdict()` and `compare` could come out one off from Python and from the exact answer. JS
+  power drifted by up to 4e-9 near df 1e8: `tCritical` bisected on a p-value that loses about
+  df * eps there, and the noncentral t rounded `(1 - x)^b` and took a continued fraction that
+  drifts at large df. Past df 1e5 `tCritical` now sums the t quantile's expansion in 1/df, and
+  the noncentral t works in log space with the direct fraction, so power holds scipy within
+  1e-12 through df 1e9 and the n matches. The same change fixes JS `tCritical` itself at huge
+  df, which was off by about 1e-5 at df 1e12, 0.013 at df 1e15, and up to 0.44 (2.398 for 1.960)
+  at df between 4.18e15 and 4.21e15; it now holds scipy within 1e-15 past df 1e5.
+- An unexpected exception in either CLI printed a stack trace and exited 1, which `--gate` reads
+  as regressed. Both CLIs now print one line, `eval-kit: internal error, a bug in eval-kit and not
+  in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues`, and exit 2. The
+  help text, the README exit table and `SKILL.md` say so.
+- README corrections. Power analysis does switch to a normal approximation past a noncentrality of
+  37, in both bindings, where power is above 0.99 and the n does not change. A fresh run at the
+  resolving N usually resolves a `cant_tell`, but a noisier one can come back with a new, larger
+  N; `SKILL.md` says the same. And `glassD = 99` from a constant baseline can come with spread in
+  the variant, a finite `t` and `se` above 0, so the README now says to check
+  `baselineStd === 0`, not `se === 0`.
+- At extreme spread-to-target ratios, JS `requiredN` and `requiredNPaired` returned Infinity and
+  `power` said the target was too small for the spread, where the answer is 2. Python crashed
+  with ZeroDivisionError on subnormal spreads such as 5e-324. Both now give the exact n.
+- `SKILL.md` and the Python README said library `verdict()` makes the same decision as the CLI.
+  It does on scores that are not all 0 or 1, but it does not refuse pass/fail data: it runs a
+  t-test on it and can call a change the CLI refuses. Both now say so.
+- The `SKILL.md` CI gating section listed exit 3 without saying what a merge check does with it.
+  It now says 3 holds the merge and is not a regression, and gives each cause its next step: a
+  harness check on zero spread or a constant arm, whatever the verdict, and a fresh run at the n
+  the CLI reports when underpowered. Where the CLI reports no n and says to add runs (arms of
+  unequal size), Step 4 now says to rerun both arms fresh at one size, at least `needed`.
+- The Python CLI broke on closed streams where the JS CLI did not. With stdin closed (`<&-`) it
+  crashed with a traceback and exit 1, which `--gate` reads as regressed; it now says
+  `stdin is not valid JSON` and exits 2. With stderr closed it printed its error on stdout, where
+  a `--json` reader expects JSON; it now drops it. When the reader of its output left early
+  (`eval-kit ... | head`), it printed a BrokenPipeError and exited 120; it now keeps the
+  verdict's exit code and prints nothing. Any other failed write to stdout, such as a full disk or
+  a read-only fd, printed the OSError and exited 120; it now drops the output and keeps the exit
+  code, as the JS CLI does. On a full stdout pipe that another process had left non-blocking it
+  printed a BlockingIOError and exited 120, or, unbuffered (`python -u`, `PYTHONUNBUFFERED`),
+  printed only what fit (often nothing, a cut-off start or a lone newline) and kept the exit
+  code. It now waits for the reader and prints everything, as the JS CLI does, buffered or not,
+  and on stderr too.
+- Two parse errors read differently in the two CLIs. For `--help=1` the JS CLI printed Node's
+  own `Option '-h, --help' does not take an argument`, and for `--=x` the Python CLI printed
+  `unknown option: --`. Both now say `--help takes no value` and `unknown option: --=x`.
+- The README's `power` bullet now says its n is for detection. A run gated with `--gate` needs
+  the larger resolving n that `compare` reports (`needed` in `--json`): at the `power` n an
+  unchanged build still comes back `cant_tell`, exit 3, about a third of the time.
+- The README no longer says the two CLIs always print identical text, errors and exit codes. It
+  says they are built to, and where they can differ: the last digits of computed numbers;
+  anything decided by comparing a computed number with a threshold (zero, the `--target`, 80%
+  power) when the number sits that close to it, which can change the verdict, the exit code, a
+  run count or a line of text; and unusual inputs, such as a score path ending in `/` or a
+  directory as stdin, which can change the error text or the exit code. It also says the tests
+  hold `--json` floats to 1e-9 only on scores of everyday size.
 
 ## [0.2.0] - 2026-10-15
 

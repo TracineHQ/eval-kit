@@ -34,7 +34,8 @@ def test_package_readmes_use_absolute_links(package):
     readme = (REPO / package / "README.md").read_text()
     targets = re.findall(r"\]\(([^)\s]+)", readme)
     assert targets, f"{package}/README.md has no links to check"
-    relative = [t for t in targets if t.startswith(("../", "./"))]
+    # Anything else, LICENSE or docs/x.md as much as ../x, resolves against the registry page.
+    relative = [t for t in targets if not t.startswith(("http://", "https://", "mailto:", "#"))]
     assert not relative, f"{package}/README.md links break on the registry page: {relative}"
 
 
@@ -45,3 +46,22 @@ def test_npm_package_lists_its_files():
 
 def test_python_package_is_typed():
     assert (REPO / "python" / "src" / "eval_kit" / "py.typed").is_file()
+
+
+def test_registry_names_and_the_command_stay_put():
+    """npm and PyPI both refuse eval-kit as too similar to the existing evalkit, so the
+    distributions carry the org name. What users type and import does not change."""
+    pyproject = (REPO / "python" / "pyproject.toml").read_text()
+    pkg = json.loads((REPO / "js" / "package.json").read_text())
+    assert re.search(r'^name = "tracine-eval-kit"$', pyproject, re.M)
+    assert re.search(r'^eval-kit = "eval_kit.cli:main"$', pyproject, re.M)
+    # uvx runs the command named after the package, so `uvx tracine-eval-kit` needs this one.
+    assert re.search(r'^tracine-eval-kit = "eval_kit.cli:main"$', pyproject, re.M)
+    assert re.search(r'^packages = \["src/eval_kit"\]$', pyproject, re.M)
+    assert pkg["name"] == "@tracinehq/eval-kit"
+    assert pkg["publishConfig"]["access"] == "public"
+    assert pkg["bin"] == {"eval-kit": "cli.mjs"}
+    # Trusted publishing and provenance match this URL to the repo exactly, case included.
+    assert pkg["repository"]["url"] == "git+https://github.com/TracineHQ/eval-kit.git"
+    assert pkg["repository"]["directory"] == "js"
+    assert json.loads((REPO / ".claude-plugin" / "plugin.json").read_text())["name"] == "eval-kit"

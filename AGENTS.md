@@ -14,8 +14,12 @@ effect sizes, and power analysis.
 **Python is the reference implementation** (exact, via scipy).
 **JS is exact too**, with zero dependencies: p-values come from a
 regularized incomplete beta function, t-critical values from inverting
-it, and power from a noncentral t. Cross-validation holds every field to
-scipy within 1e-9. Do not
+it (past df 1e5, from the A&S 26.7.5 series through 1/df^4, whose
+truncation error is below 1e-25), and power from a noncentral t.
+Cross-validation holds every field to scipy within 1e-9 on its test
+inputs, whose scores are of everyday size. This rule bans
+approximations whose error can exceed that 1e-9 contract, like the
+0.0.x lookup table or the normal approximation at df >= 30. Do not
 reintroduce approximations to save lines.
 
 ## Architecture

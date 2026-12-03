@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import subprocess
+import sys
 from dataclasses import asdict
 
+import numpy as np
 import pytest
 
 from eval_kit.cli import JSON_KEYS, main
@@ -52,6 +56,16 @@ def test_descriptive_stats_uses_bessel_corrected_sample_variance_n_minus_1():
     assert s.std == math.sqrt(2.5)
 
 
+def test_descriptive_stats_ci_uses_the_t_quantile_at_n_minus_1():
+    # scipy.stats.ttest_1samp(x, 0).confidence_interval(0.95). The z quantile
+    # would give margins of 1.386 and 0.784.
+    s = descriptive_stats([1, 2, 3, 4, 5])
+    assert s.ci_margin == pytest.approx(1.963243161477557, abs=1e-9)
+    assert s.ci_lo == pytest.approx(1.0367568385224428, abs=1e-9)
+    assert s.ci_hi == pytest.approx(4.963243161477557, abs=1e-9)
+    assert descriptive_stats([0.1, 0.9]).ci_margin == pytest.approx(5.082481894469878, abs=1e-9)
+
+
 def test_descriptive_stats_cv_uses_abs_mean_to_avoid_sign_errors_near_zero():
     # Regression: pre-fix, a negative mean produced a negative CV.
     s = descriptive_stats([-10, -12, -8, -11, -9])
@@ -68,6 +82,12 @@ def test_descriptive_stats_iterative_min_max_handles_large_arrays_without_stack_
     assert s.max == 999_999
 
 
+def test_descriptive_stats_returns_none_when_a_value_is_nan_or_infinite():
+    assert descriptive_stats([1, 2, math.nan, 4]) is None
+    assert descriptive_stats([1, math.inf]) is None
+    assert descriptive_stats([-math.inf, 1]) is None
+
+
 # ---------------------------------------------------------------------------
 # welch_t_test()
 # ---------------------------------------------------------------------------
@@ -77,6 +97,12 @@ def test_welch_t_test_returns_none_when_either_group_has_fewer_than_2_samples():
     assert welch_t_test([1], [1, 2, 3]) is None
     assert welch_t_test([1, 2, 3], [1]) is None
     assert welch_t_test([], [1, 2, 3]) is None
+
+
+def test_welch_t_test_returns_none_when_a_score_is_nan_or_infinite():
+    # Regression: NaN raised ZeroDivisionError; inf gave t inf, p 0.
+    assert welch_t_test([1, math.nan, 3], [0.5, 0.7]) is None
+    assert welch_t_test([1, 2, 3], [1, math.inf]) is None
 
 
 def test_welch_t_test_detects_a_meaningful_difference_between_groups():
@@ -131,11 +157,38 @@ def test_welch_t_test_returns_near_zero_t_when_groups_have_identical_distributio
 def test_welch_t_test_with_two_constant_arms_and_different_means():
     r = welch_t_test([50, 50, 50], [60, 60, 60])
     assert r is not None
-    # t is inf whatever the sign of diff (-10 here); se == 0 is the check.
-    assert r.t == math.inf
+    # t takes the sign of diff, -10 here, as scipy's does; se == 0 is the check.
+    assert r.t == -math.inf
     assert r.df == 4
     assert r.se == 0
     assert r.glass_d == 99
+
+
+def test_welch_t_test_reads_two_arms_at_the_same_constant_decimal_as_identical():
+    # Regression: a plain mean drifts by an ulp with n, so these gave t inf,
+    # p 0 and glass_d 99 instead of no difference at all.
+    for c, na, nb in [(0.1, 10, 3), (0.95, 10, 7), (0.9, 10, 3), (1e-12, 17, 50)]:
+        r = welch_t_test([c] * na, [c] * nb)
+        assert r is not None
+        assert (r.t, r.p, r.glass_d, r.diff) == (0, 1, 0, 0), (c, na, nb)
+    assert descriptive_stats([0.1] * 10).mean == 0.1
+
+
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+def test_descriptive_stats_and_welch_t_test_take_the_plain_mean_when_scores_are_more_than_dbl_max_apart():
+    # Regression: the deviations from the first score overflowed, so the mean
+    # came out -inf, std nan, and welch_t_test(a, b) raised ZeroDivisionError.
+    # 0.2.0's plain mean is finite here; the std still overflows, as it did.
+    a, b = [1.5e308, -1.5e308, 1e308], [1.0, 2.0, 3.0]
+    s = descriptive_stats(a)
+    assert s is not None
+    assert s.mean == 1e308 / 3
+    assert s.std == math.inf
+    for x, y, sign in [(a, b, 1), (b, a, -1)]:
+        r = welch_t_test(x, y)
+        assert r is not None
+        assert math.isfinite(r.diff) and math.copysign(1, r.diff) == sign, r.diff
+        assert math.isnan(r.t) and math.isnan(r.p)
 
 
 def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():
@@ -216,6 +269,12 @@ def test_paired_t_test_returns_none_for_mismatched_lengths_or_fewer_than_2_items
     assert paired_t_test([1], [2]) is None
 
 
+def test_paired_t_test_returns_none_when_a_score_is_nan_or_infinite():
+    assert paired_t_test([1, 2, 3], [1, math.nan, 3]) is None
+    assert paired_t_test([1, 2, 3], [1, 2, -math.inf]) is None
+    assert paired_t_test([math.inf, 2], [math.inf, 3]) is None
+
+
 def test_paired_t_test_matches_scipy_ttest_rel():
     # scipy.stats.ttest_rel([80,72,91,65,77], [78,70,90,62,76])
     r = paired_t_test([80, 72, 91, 65, 77], [78, 70, 90, 62, 76])
@@ -244,6 +303,39 @@ def test_paired_t_test_returns_dz_99_sentinel_when_every_difference_is_identical
     assert r.dz == 99
     assert r.p == 0
     assert r.se == 0
+
+
+def test_paired_t_test_returns_the_sentinel_when_the_differences_spread_rounds_to_0():
+    # Regression: arms on opposite sides of 0 whose differences agree to a few
+    # ulps, or differences near 1e-170, raised ZeroDivisionError here.
+    for a, b in [
+        ([1, 1.0000000000000022], [-1, -1]),
+        ([0.5, 0.5000000000000011], [-0.5, -0.5]),
+        ([60, 60.000000000000085, 60.00000000000017], [-40, -40, -40]),
+        ([0.3, 0.3, 0.3000000000000005], [-0.3, -0.3, -0.3]),
+        ([0, 1e-170], [0, 0]),
+    ]:
+        r = paired_t_test(a, b)
+        assert r is not None
+        assert (r.dz, r.sd_diff, r.se, r.p) == (99, 0, 0, 0), (a, b)
+
+
+def test_paired_t_test_calls_differences_flat_up_to_8_ulps_of_the_largest_score():
+    # 64 is a power of 2, so its ulp is 64 * eps and the edge is exactly 8
+    # ulps: differences spanning 6 ulps are no spread, 9 ulps a real one.
+    ulp = math.ulp(64)
+    base = [64.0] * 4
+    flat = paired_t_test(base, [v + i * 2 * ulp for i, v in enumerate(base)])
+    assert [flat.dz, flat.sd_diff, flat.se, flat.p] == [99, 0, 0, 0]
+    # Differences 0, 3, 6 and 9 ulps: sample std sqrt(15) ulps, |dz| 4.5 / sqrt(15).
+    real = paired_t_test(base, [v + i * 3 * ulp for i, v in enumerate(base)])
+    assert real.sd_diff == pytest.approx(math.sqrt(15) * ulp, rel=1e-12)
+    assert abs(real.dz) == pytest.approx(4.5 / math.sqrt(15), abs=1e-9)
+
+
+def test_paired_t_test_gives_t_the_sign_of_diff_when_every_difference_is_the_same():
+    assert paired_t_test([5, 6, 7], [4, 5, 6]).t == math.inf
+    assert paired_t_test([4, 5, 6], [5, 6, 7]).t == -math.inf
 
 
 def test_paired_t_test_returns_dz_0_and_p_1_when_arms_are_identical():
@@ -275,6 +367,39 @@ def test_required_n_paired_returns_inf_for_zero_delta():
     assert required_n_paired(8, 0) == math.inf
 
 
+def test_required_n_paired_takes_the_exact_noncentral_t_at_df_1():
+    # At two items nc reaches 17.08 and scipy's power just clears 0.80 (0.808 to
+    # 0.820), so 2 is the answer. The normal shortcut past |nc| 37 is far off at
+    # df 1: switched on below nc 17.08, it gives 3 here.
+    for d in [11.75, 12, 12.08]:
+        assert required_n_paired(1, d) == 2, d
+
+
+def test_required_n_required_n_paired_and_needed_are_exact_at_millions_of_runs():
+    # The JS binding was one off on each of these; Python matched the exact answer.
+    assert required_n(1, 0.0031293263670743973) == 1603006
+    assert required_n(1, 0.002406579227202222) == 2710419
+    assert required_n(1, 0.0006020988607437198) == 43301307
+    assert required_n(1, 0.0004934995186935081) == 64455970
+    assert required_n(1, 0.00043318213387067334) == 83655701
+    assert required_n_paired(1, 0.0008603777463324598) == 10602991
+    assert required_n_paired(6.2405075662553875, 0.007377923430113166) == 5615370
+    v = verdict([0, 0], [1, 0], 0.0003149497482671578, paired=True)
+    assert v is not None
+    assert v.needed == 77453966
+
+
+def test_required_n_and_required_n_paired_answer_at_extreme_spread_to_target_ratios():
+    # Regression: Python divided by zero on subnormal spreads, and JS returned
+    # Infinity past a ratio of about 1e154, where these are the answers.
+    assert required_n(2e-300, 1e10) == 2
+    assert required_n(1e-160, 1) == 2
+    assert required_n(1, 1e200) == 2
+    assert required_n(5e-324, 5e-324) == 17
+    assert required_n_paired(5e-324, 5e-324) == 10
+    assert required_n_paired(1e-320, 1) == 2
+
+
 # ---------------------------------------------------------------------------
 # p_value()
 # ---------------------------------------------------------------------------
@@ -296,6 +421,12 @@ def test_p_value_uses_the_t_distribution_not_the_normal_at_df_30():
 def test_p_value_handles_t_0_and_t_inf():
     assert p_value(0, 10) == 1
     assert p_value(math.inf, 10) == 0
+
+
+def test_p_value_ignores_the_sign_of_t():
+    # Regression: a negative t returned 2 * sf(t), a value above 1.
+    assert p_value(-2.5, 20) == p_value(2.5, 20)
+    assert p_value(-math.inf, 10) == 0
 
 
 def test_p_value_and_t_critical_at_infinite_df():
@@ -322,6 +453,13 @@ def test_t_critical_matches_scipy_at_integer_fractional_and_large_df():
     assert t_critical(12) == pytest.approx(2.1788128296672284, abs=1e-9)
     assert t_critical(100) == pytest.approx(1.983971518523552, abs=1e-9)
     assert t_critical(1000) == pytest.approx(1.9623390808264078, abs=1e-9)
+
+
+def test_t_critical_holds_scipy_to_1e_15_past_df_1e5():
+    assert t_critical(3206010) == pytest.approx(1.9599647244853784, abs=1e-15)
+    assert t_critical(1e8) == pytest.approx(1.9599640082627663, abs=1e-15)
+    assert t_critical(1e12) == pytest.approx(1.9599639845424262, abs=1e-15)
+    assert t_critical(1e20) == pytest.approx(1.9599639845400538, abs=1e-15)
 
 
 def test_t_critical_returns_0_for_df_le_0():
@@ -444,6 +582,29 @@ def test_verdict_returns_none_for_invalid_input():
     assert verdict([1, 2, 3], [4, 5, 6], float("nan")) is None
     # No missing-target case: target is a required positional argument here,
     # so omitting it is a TypeError, not None. The JS options bag can omit it.
+    assert verdict([1, 2, math.nan], [4, 5, 6], 1) is None
+    assert verdict([1, 2, 3], [4, 5, math.inf], 1, paired=True) is None
+
+
+def test_verdict_returns_none_when_lower_is_better_is_not_true_or_false():
+    # Regression: None or a string made every significant result improved, a
+    # regression included. This one drops 3.25 points: regressed, or improved
+    # with lower_is_better True.
+    drop = [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2]
+    for lower_is_better in [0, 1, None, "false"]:
+        assert verdict(BASE, drop, 1, lower_is_better=lower_is_better) is None, lower_is_better
+    assert verdict(BASE, drop, 1, lower_is_better=False).verdict == "regressed"
+    assert verdict(BASE, drop, 1, lower_is_better=True).verdict == "improved"
+
+
+def test_verdict_takes_a_numpy_bool_for_lower_is_better():
+    # Regression: the True-or-False check refused numpy bools, which 0.2.0 read
+    # correctly, so a flag read from numpy or pandas gave None.
+    drop = [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2]
+    for flag, expected in [(np.False_, "regressed"), (np.True_, "improved"), (np.array([False, True])[1], "improved")]:
+        v = verdict(BASE, drop, 1, lower_is_better=flag)
+        assert v is not None and v.verdict == expected, flag
+        assert type(v.lower_is_better) is bool
 
 
 def test_verdict_calls_a_paired_improvement_significant():
@@ -456,6 +617,13 @@ def test_verdict_counts_the_paired_items_needed_at_df_n_minus_1():
     # At df n the search would stop one item early, at 5.
     v = verdict([40, 55, 62, 70, 78], [41, 58, 64, 74, 80], 2.75, paired=True)
     assert v.needed == 6
+
+
+def test_verdict_sizes_a_welch_run_when_one_spread_is_under_1e_154_of_the_other():
+    # The variance ratio underflows to 0, so df is n - 1. This divided by zero.
+    v = verdict([0, 1000, 2000], [0, 1e-160, 2e-160], 100)
+    assert v is not None
+    assert (v.verdict, v.reason, v.needed, v.constant_arm) == ("cant_tell", "underpowered", 1540, None)
 
 
 # ---------------------------------------------------------------------------
@@ -484,6 +652,63 @@ def cli(capsys):
         return code, out, err
 
     return run
+
+
+def test_cli_unexpected_exception_exits_2_with_one_line(monkeypatch, capsys):
+    # Regression: it escaped main(), so Python printed a traceback and exited 1,
+    # which --gate reads as regressed.
+    import eval_kit.cli
+
+    real_say = eval_kit.cli._say
+
+    def broken(text: str, stream: object = None) -> None:
+        if stream is None:
+            raise RuntimeError("injected")
+        real_say(text, stream)
+
+    monkeypatch.setattr(eval_kit.cli, "_say", broken)
+    assert main(["power", "--std", "8", "--target", "5"]) == 2
+    assert capsys.readouterr() == (
+        "",
+        "eval-kit: internal error, a bug in eval-kit and not in your input. "
+        "Please report it: https://github.com/TracineHQ/eval-kit/issues\n",
+    )
+
+
+def test_cli_reads_a_closed_stdin_as_empty(cli, score_file, monkeypatch):
+    # Regression: a closed fd 0 leaves sys.stdin as None, and reading it raised
+    # (a traceback and exit 1 in 0.2.0). Node reopens fd 0 on /dev/null, so the
+    # JS CLI reads it as empty.
+    monkeypatch.setattr(sys, "stdin", None)
+    r = cli("compare", "--baseline", "-", "--variant", score_file([1.5, 2.5]), "--target", "1", "--gate")
+    assert r == (2, "", "eval-kit: stdin is not valid JSON\n")
+
+
+def test_cli_drops_an_error_when_stderr_is_closed(cli, monkeypatch):
+    # Regression: with sys.stderr None the error went to stdout, where a --json
+    # reader expects JSON. Node reopens a closed fd 2 on /dev/null.
+    monkeypatch.setattr(sys, "stderr", None)
+    assert cli("compare", "--baseline", "missing.json", "--variant", "missing.json", "--target", "1") == (2, "", "")
+
+
+GATE_LOW = [70.1, 71.4, 69.0, 72.5, 70.3, 71.1]
+GATE_HIGH = [80.1, 81.4, 79.0, 82.5, 80.3, 81.1]
+
+
+@pytest.mark.parametrize(("base", "var", "code"), [(GATE_LOW, GATE_HIGH, 0), (GATE_HIGH, GATE_LOW, 1)])
+def test_cli_keeps_the_gate_code_when_the_reader_leaves(score_file, base, var, code):
+    # Regression: writing to a pipe whose reader had left raised BrokenPipeError,
+    # and the CLI exited 120 with a traceback. Node drops the write and keeps
+    # the exit code.
+    args = ["compare", "--baseline", score_file(base), "--variant", score_file(var), "--target", "3", "--gate"]
+    for extra in ([], ["--json"]):
+        read, write = os.pipe()
+        os.close(read)
+        try:
+            r = subprocess.run([sys.executable, "-m", "eval_kit", *args, *extra], stdout=write, stderr=subprocess.PIPE)
+        finally:
+            os.close(write)
+        assert (r.returncode, r.stderr) == (code, b"")
 
 
 @pytest.fixture
@@ -635,6 +860,32 @@ def test_cli_refuses_a_repeated_value_flag(cli, score_file):
     assert cli("power", "--std", "2", "--target", "3", "--json", "--json")[0] == 0
 
 
+def test_cli_names_a_bad_flag_the_way_parse_args_does(cli):
+    # Regression: the JS CLI passed parseArgs' own text through for --help=1, and
+    # this one said "unknown option: --" for --=x, where parseArgs names "=x".
+    # A token is flag=value only when an = comes after its first letter.
+    for token, message in [
+        ("--help=1", "--help takes no value"),
+        ("--=x", "unknown option: --=x"),
+        ("--=", "unknown option: --="),
+        ("--=x=y", "unknown option: --"),
+    ]:
+        assert cli("power", token) == (2, "", f"eval-kit: {message}\nRun eval-kit --help for usage.\n"), token
+
+
+def test_cli_counts_the_smaller_welch_arm_as_the_runs_you_have(cli, score_file):
+    # Welch adds runs to both arms, so with 12 and 4 the count to beat is 4, in
+    # either order. Counting 12 would drop the line at target 4 and misstate it at 2.5.
+    twelve = score_file([*PILOT_BASE, 81.2, 80.6, 82.9, 79.8, 81.7, 80.9, 82.2, 81.4])
+    four = score_file(PILOT_VARI)
+    for base, vari in [(twelve, four), (four, twelve)]:
+        for target, needed in [("4", 8), ("2.5", 16)]:
+            code, out, err = cli("compare", "--baseline", base, "--variant", vari, "--target", target)
+            assert code == 0, err
+            line = f"Resolving it takes {needed} runs per arm at the spread seen so far; you have 4."
+            assert line in out.splitlines(), f"target {target}:\n{out}"
+
+
 def test_cli_compare_prints_the_ci_p_and_effect_as_undefined_when_neither_arm_has_spread(cli, cli_json, score_file):
     # Regression: 0.1.0 printed glassD 99.00, p < 0.001 and a zero-width CI here.
     at80, at85 = score_file([80, 80, 80, 80, 80]), score_file([85, 85, 85, 85, 85])
@@ -687,6 +938,28 @@ def test_cli_compare_prints_the_spread_line(cli, score_file):
     assert out.split("\n")[6] == "  spread    1.00 (sd of differences)"
 
 
+def test_cli_refuses_scores_that_are_all_0_or_1(cli, score_file):
+    # Regression: before the refusal, 40 pass/fail items (29 and 33 passes) printed
+    # IMPROVED, p 0.044, from a paired t-test; the exact sign test gives 0.125.
+    base, vari = score_file([1, 0, 1, 1]), score_file([1, 1, 1, 0])
+    for extra in [[], ["--gate"], ["--json"]]:
+        code, out, err = cli("compare", "--baseline", base, "--variant", vari, "--target", "0.05", *extra)
+        assert (code, out) == (2, "")
+        assert err == (
+            "eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail "
+            "data, so compare refuses it; use an exact binomial or Bayesian method instead.\n"
+        )
+    code, out, err = cli("power", "--baseline", base, "--target", "0.05")
+    assert (code, out) == (2, "")
+    assert err == (
+        "eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
+        "so power refuses it; use an exact binomial or Bayesian method instead.\n"
+    )
+    # One score that is not 0 or 1 runs the test.
+    code, _, _ = cli("compare", "--baseline", base, "--variant", score_file([1, 1, 1, 0.5]), "--target", "0.05")
+    assert code == 0
+
+
 def test_cli_gate_holds_on_a_constant_arm_unless_the_verdict_is_regressed(cli, score_file):
     # Regression: 0.1.x exited 0 on an improved verdict over a constant baseline,
     # while the text said to check the harness before trusting it.
@@ -725,7 +998,7 @@ def test_cli_refuses_a_repeated_item_id(cli, tmp_path):
 
     base = raw('{"r1":1.9,"r1":2.4,"r1":2.1,"r2":3.0,"r2":3.3,"r3":1.2}')
     vari = raw('{"r1":1.6,"r2":2.9,"r3":1.0}')
-    hint = "give each item one score (average repeated calls first)"
+    hint = "give each item one score (average repeated calls first; not for pass/fail calls)"
     r = cli("compare", "--baseline", base, "--variant", vari, "--target", "1", "--lower-is-better")
     assert r == (2, "", f'eval-kit: {base} repeats item id "r1"; {hint}\n')
     # The first id whose second occurrence comes first, decoded and quoted.

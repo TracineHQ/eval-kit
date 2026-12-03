@@ -11,12 +11,15 @@ Run (from repo root):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
+import os
 import random
 import statistics
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -83,6 +86,22 @@ VERDICT_CASES = [
     ("identical arms", [5, 5, 5], [5, 5, 5], {"target": 1}),
     ("both arms constant, different means", [80] * 5, [85] * 5, {"target": 3}),
     ("rounding tie", [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 9], {"target": 2}),
+    # The variance ratio underflows to 0; Python divided by zero sizing needed.
+    ("spreads over 1e154 apart", [0, 1000, 2000], [0, 1e-160, 2e-160], {"target": 100}),
+    # The paired flat check's edge, 8 ulps of the largest score: differences
+    # spanning 6 ulps of 64 are no spread, 9 ulps a real one.
+    (
+        "paired spread of 6 ulps",
+        [64.0] * 4,
+        [64 + i * 2 * math.ulp(64) for i in range(4)],
+        {"target": 0.5, "paired": True},
+    ),
+    (
+        "paired spread of 9 ulps",
+        [64.0] * 4,
+        [64 + i * 3 * math.ulp(64) for i in range(4)],
+        {"target": 0.5, "paired": True},
+    ),
 ]
 
 EXPECTED = {
@@ -110,6 +129,9 @@ EXPECTED = {
     "identical arms": ("cant_tell", "zero_spread"),
     "both arms constant, different means": ("cant_tell", "zero_spread"),
     "rounding tie": ("cant_tell", "underpowered"),
+    "spreads over 1e154 apart": ("cant_tell", "underpowered"),
+    "paired spread of 6 ulps": ("cant_tell", "zero_spread"),
+    "paired spread of 9 ulps": ("no_change", "within_target"),
 }
 
 PY_FIELDS = {
@@ -176,6 +198,15 @@ NULL_CASES = {
         UNDEFINED,
     ),
     "paired identical arms": ([1, 2, 3], [1, 2, 3], {"target": 1, "paired": True}, UNDEFINED),
+    # Differences equal to the last bits, arms on opposite sides of 0: Python
+    # raised ZeroDivisionError (exit 1, read as regressed by --gate).
+    "paired dust, opposite signs": ([1, 1.0000000000000022], [-1, -1], {"target": 1, "paired": True}, UNDEFINED),
+    "paired differences near 1e-170": (
+        [0] * 4,
+        [1e-170, 2e-170, 1e-170, 3e-170],
+        {"target": 1, "paired": True},
+        UNDEFINED,
+    ),
     "constant baseline, improved": ([0.8] * 5, [0.86, 0.84, 0.88, 0.85, 0.87], {"target": 0.05}, {"effect"}),
     "constant baseline, regressed": ([0.8] * 5, [0.74, 0.76, 0.72, 0.75, 0.73], {"target": 0.05}, {"effect"}),
     "constant baseline, equal means": ([5, 5, 5], [4, 5, 6], {"target": 1}, {"effect"}),
@@ -218,6 +249,24 @@ def test_undefined_stats_are_null_in_both_bindings_and_clis(scores, base, var, o
         assert js_cli.stdout == py_cli.stdout
     text_js, text_py = run_both(args)
     assert text_js.stdout == text_py.stdout
+
+
+@pytest.mark.parametrize(
+    "base,var,opts,expected",
+    [
+        ([0, 0], [1, 0], {"target": 0.0003149497482671578, "paired": True}, 77453966),
+        (
+            [1, 1, 1, 0],
+            [-154.0073346811347, -837.3727812157899, -993.5430700136831, -27.856369746435348, 544.2159164984178],
+            {"target": 0.25, "lowerIsBetter": True},
+            96967728,
+        ),
+    ],
+    ids=["paired", "welch"],
+)
+def test_needed_at_tens_of_millions_matches(base, var, opts, expected):
+    """JS power drifted by up to 4e-9 near df 1e8, which put needed one off."""
+    assert run_js("verdict", base, var, opts)["needed"] == _py_verdict(base, var, opts).needed == expected
 
 
 @pytest.mark.parametrize(
@@ -267,6 +316,14 @@ def test_needed_is_the_n_where_cant_tell_becomes_impossible(pilot_base, pilot_va
         ([1, 2, 3], [1, 2], {"target": 1, "paired": True}),
         ([1, 2, 3], [4, 5, 6], {"target": 0}),
         ([1, 2, 3], [4, 5, 6], {"target": -1}),
+        ([1, 2, math.nan], [4, 5, 6], {"target": 1}),
+        ([1, 2, 3], [4, 5, -math.inf], {"target": 1, "paired": True}),
+        # lowerIsBetter must be true or false: anything else used to call
+        # every significant result improved, a regression included.
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": 0}),
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": 1}),
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": None}),
+        (WELCH_BASE[:8], [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2], {"target": 1, "lowerIsBetter": "false"}),
     ],
 )
 def test_verdict_invalid_input_is_null_in_both(base, var, opts):
@@ -412,6 +469,20 @@ def test_cli_reads_stdin(scores):
     assert js.returncode == py.returncode == 0
     assert js.stdout == py.stdout
     assert "Resolving it takes 16 runs per arm at the spread seen so far; you have 4." in py.stdout
+
+
+@pytest.mark.parametrize("target,needed", [("4", 8), ("2.5", 16)])
+@pytest.mark.parametrize("twelve_first", [True, False], ids=["12 then 4", "4 then 12"])
+def test_cli_counts_the_smaller_welch_arm_as_the_runs_you_have(scores, target, needed, twelve_first):
+    """Welch adds runs to both arms, so with 12 and 4 the count to beat is 4.
+    Byte parity alone passes if both CLIs count the larger arm."""
+    twelve, four = scores("t.json", WELCH_BASE), scores("f.json", [83.9, 81.2, 86.0, 84.7])
+    base, var = (twelve, four) if twelve_first else (four, twelve)
+    js, py = run_both(["compare", "--baseline", base, "--variant", var, "--target", target])
+    assert js.returncode == py.returncode == 0
+    assert js.stdout == py.stdout
+    line = f"Resolving it takes {needed} runs per arm at the spread seen so far; you have 4."
+    assert line in py.stdout.splitlines()
 
 
 @pytest.mark.parametrize(
@@ -737,6 +808,19 @@ EDGE_CASES = {
     "search into the trillions": lambda t: ["power", "--std", "2.1", "--target", "0.00001"],
     "search past the exact limit": lambda t: ["power", "--std", "2.1", "--target", "1e-7"],
     "spread too large to size": lambda t: ["power", "--std", "1e155", "--target", "1e-155"],
+    # Extreme spread-to-target ratios: JS said the target was too small, Python
+    # crashed on subnormal spreads. The answer is the n, 2 or more.
+    "spread under 1e-154 of the target": lambda t: ["power", "--std", "1e-160", "--target", "1"],
+    "tiny spread, huge target": lambda t: ["power", "--std", "2e-300", "--target", "1e10"],
+    "subnormal spread and target": lambda t: ["power", "--std", "5e-324", "--target", "5e-324"],
+    "subnormal paired spread": lambda t: ["power", "--sd-diff", "5e-324", "--target", "1e-323"],
+    "pilot spread near 1e-160": lambda t: [
+        "power",
+        "--baseline",
+        _raw(t, "b.json", b"[0, 1e-160, 2e-160, 3e-160]"),
+        "--target",
+        "1",
+    ],
     # Flags.
     "abbreviated flag": lambda t: ["power", "--std", "2", "--tar", "3"],
     "help": lambda t: ["--help"],
@@ -760,6 +844,12 @@ EDGE_CASES = {
     "-- ends the options": lambda t: ["compare", "--target", "1", "--", "x"],
     "positional after flags": lambda t: ["compare", "--json", "x"],
     "first error wins": lambda t: ["--foo", "--target"],
+    # parseArgs names its own flags: -h, --help when one takes a value, and the
+    # whole token when no = follows its first letter. Both used to differ.
+    "value on --help": lambda t: ["power", "--help=1"],
+    "empty flag name with a value": lambda t: ["power", "--=x"],
+    "empty flag name": lambda t: ["power", "--="],
+    "empty flag name, then flag=value": lambda t: ["power", "--=x=y"],
     "non-ASCII space in a number": lambda t: ["power", "--std", "2", "--target", "\u00a03"],
     # Inputs that used to hang, crash, or word things differently.
     "deep nesting": lambda t: [
@@ -848,6 +938,136 @@ def test_cli_edge_cases_match_byte_for_byte(tmp_path, args_fn):
     assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr)
     assert js.returncode in (0, 2)
     assert "Traceback" not in py.stderr
+
+
+def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
+    """An exception the CLIs do not expect is a bug, not bad input. Both must
+    print the same one line and exit 2, not a stack trace with exit 1, which
+    --gate reads as regressed. The fault is injected where output is written."""
+    js_wrapper = tmp_path / "broken.mjs"
+    js_wrapper.write_text(
+        f"import {{ main }} from {json.dumps(JS_CLI.as_uri())};\n"
+        "console.log = () => { throw new Error('injected'); };\n"
+        "process.exitCode = main(process.argv.slice(2));\n"
+    )
+    py_wrapper = tmp_path / "broken.py"
+    py_wrapper.write_text(
+        "import sys\n"
+        "import eval_kit.cli as cli\n"
+        "real = cli._say\n"
+        "def broken(text, stream=None):\n"
+        "    if stream is None:\n"
+        "        raise RuntimeError('injected')\n"
+        "    real(text, stream)\n"
+        "cli._say = broken\n"
+        "sys.exit(cli.main(sys.argv[1:]))\n"
+    )
+    base = _raw(tmp_path, "b.json", b"[80.1, 82.4, 79.0, 83.5]")
+    var = _raw(tmp_path, "v.json", b"[83.9, 81.2, 86.0, 84.7]")
+    expected = (
+        "eval-kit: internal error, a bug in eval-kit and not in your input. "
+        "Please report it: https://github.com/TracineHQ/eval-kit/issues\n"
+    )
+    for args in (
+        ["power", "--std", "8", "--target", "5"],
+        ["compare", "--baseline", base, "--variant", var, "--target", "2", "--gate"],
+    ):
+        js = _run(["node", str(js_wrapper)], args, None)
+        py = _run([sys.executable, str(py_wrapper)], args, None)
+        assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == (2, "", expected)
+
+
+@pytest.mark.parametrize(
+    ("base", "var", "code"),
+    [
+        ([70.1, 71.4, 69.0, 72.5, 70.3, 71.1], [80.1, 81.4, 79.0, 82.5, 80.3, 81.1], 0),
+        ([80.1, 81.4, 79.0, 82.5, 80.3, 81.1], [70.1, 71.4, 69.0, 72.5, 70.3, 71.1], 1),
+        ([80, 85, 78, 90, 83], [82, 88, 79, 93, 84], 3),
+    ],
+)
+def test_cli_keeps_the_exit_code_when_stdout_cannot_be_written(scores, tmp_path, base, var, code):
+    """A write to stdout that fails with anything but EPIPE, such as a full
+    disk or a read-only fd, drops the output in both CLIs and keeps the exit
+    code, as Node's console does. Python reported an internal error and
+    exited 120."""
+    files = ["--baseline", scores("b.json", base), "--variant", scores("v.json", var)]
+    gate = ["compare", *files, "--target", "3", "--gate"]
+    sink = tmp_path / "read-only"
+    sink.write_bytes(b"")
+    for argv, expected in ((gate, code), (gate + ["--json"], code), (["--version"], 0)):
+        results = []
+        for cmd in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"]):
+            with sink.open("rb") as stdout:  # a write to a read-only fd fails with EBADF
+                r = subprocess.run(cmd + argv, stdout=stdout, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+            results.append((r.returncode, r.stderr))
+        assert results[0] == results[1] == (expected, b""), argv
+
+
+def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str) -> tuple[int, bytes, bytes]:
+    """Run cmd with `stream` (stdout or stderr) on an O_NONBLOCK pipe that has
+    `room` bytes free, and the other stream on a plain pipe. Drain it once the
+    CLI has had time to write into it, or has exited. Returns the exit code,
+    what reached the full pipe, and the other stream."""
+    r, w = os.pipe()
+    os.set_blocking(w, False)
+    filler = 0
+    for size in (1024, 1):
+        try:
+            while True:
+                filler += os.write(w, b"x" * size)
+        except BlockingIOError:
+            pass
+    filler -= len(os.read(r, room))
+    pipes: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, stream: w}
+    # Without PYTHONUNBUFFERED, so the buffered case stays buffered; the other gets -u.
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+    proc = subprocess.Popen(cmd + argv, cwd=REPO, env=env, **pipes)
+    os.close(w)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.wait(timeout=1.5)  # a CLI that drops its output exits before the drain
+    out = bytearray()
+    watchdog = threading.Timer(60, proc.kill)
+    watchdog.start()
+    try:
+        while chunk := os.read(r, 65536):
+            out.extend(chunk)
+        stdout, stderr = proc.communicate()
+    finally:
+        watchdog.cancel()
+        os.close(r)
+    assert out[:filler] == b"x" * filler
+    return proc.returncode, bytes(out[filler:]), stderr if stream == "stdout" else stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
+@pytest.mark.parametrize("unbuffered", [False, True], ids=["buffered", "unbuffered"])
+@pytest.mark.parametrize("output", ["text", "json", "help", "usage error", "long usage error"])
+def test_cli_waits_out_a_full_non_blocking_pipe(scores, output, unbuffered):
+    """A full pipe that something sharing it left O_NONBLOCK fails a write with
+    EAGAIN. That is not a failed write: both CLIs wait for the reader and print
+    every byte, on stdout and on stderr. Python dropped the output, or all of it
+    past the room left. Under -u (or PYTHONUNBUFFERED) its stream writes to the
+    fd directly and returns a short count instead of raising, and it still did.
+    The long usage error is larger than the pipe, so the buffered write itself
+    raises BlockingIOError, not only the flush."""
+    compare = ["compare", "--baseline", scores("b.json", [80] * 5), "--variant", scores("v.json", [85] * 5)]
+    compare += ["--target", "3", "--gate"]
+    argv, code, stream = {
+        "text": (compare, 3, "stdout"),
+        "json": ([*compare, "--json"], 3, "stdout"),
+        "help": (["--help"], 0, "stdout"),
+        "usage error": (["compare", "--nope"], 2, "stderr"),
+        "long usage error": (["compare", "--" + "x" * 100000], 2, "stderr"),
+    }[output]
+    expected = subprocess.run(["node", str(JS_CLI), *argv], capture_output=True, cwd=REPO, timeout=60)
+    want, other = (expected.stdout, expected.stderr) if stream == "stdout" else (expected.stderr, expected.stdout)
+    assert expected.returncode == code and want and not other
+    python = [sys.executable, *(["-u"] if unbuffered else []), "-m", "eval_kit"]
+    runs = [(cmd, room) for room in (0, 1024) for cmd in (["node", str(JS_CLI)], python)]
+    with ThreadPoolExecutor(len(runs)) as pool:
+        results = list(pool.map(lambda run: _through_a_full_pipe(run[0], argv, run[1], stream), runs))
+    for run, result in zip(runs, results, strict=True):
+        assert result == (code, want, other), run
 
 
 def test_importing_the_js_cli_does_not_run_it():

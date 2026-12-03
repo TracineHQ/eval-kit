@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import ceil, hypot, inf, isfinite, sqrt
+from math import ceil, copysign, hypot, inf, isfinite, sqrt
 from typing import Literal
 
 import numpy as np
@@ -113,7 +113,7 @@ class PairedResult:
 def t_critical(df: float) -> float:
     """t-critical value for 95% CI (two-tailed, alpha=0.05).
 
-    Uses scipy's inverse t-CDF. Exact for all df.
+    Uses scipy's inverse t-CDF, whose precision varies by scipy version.
     """
     if df <= 0:
         return 0.0
@@ -126,18 +126,30 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
     Uses Bessel-corrected sample variance (ddof=1). At n = 1, std, se and
     ci_margin are 0 by construction (no spread estimate), not a claim of
     precision; the t-tests refuse n < 2 for this reason. Returns None for
-    empty input.
+    empty input, or when a value is NaN or infinite.
     """
     n = len(values)
     if n == 0:
         return None
     arr = np.asarray(values, dtype=float)
-    mean = float(arr.mean())
+    if not np.isfinite(arr).all():
+        return None
+    # Sum deviations from the first value: a constant array's mean is then that
+    # value exactly, whatever n. A plain mean drifts by an ulp with n, so two
+    # arms at the same 0.1 would differ by 1e-17 and read as significant.
+    # Scores more than DBL_MAX apart overflow those deviations; take the plain
+    # mean there, and the std of the scores themselves.
+    with np.errstate(over="ignore", invalid="ignore"):
+        dev = arr - arr[0]
+        mean = float(arr[0]) + float(dev.mean())
+    if not isfinite(mean):
+        mean = float(arr.mean())
+        dev = arr
     # Identical values have zero spread, up to floating-point dust (0.1 + 0.2
     # vs 0.3); don't let rounding say otherwise.
     lo, hi = float(arr.min()), float(arr.max())
     flat = hi - lo <= 8 * np.finfo(float).eps * max(abs(lo), abs(hi))
-    std = float(arr.std(ddof=1)) if n > 1 and not flat else 0.0
+    std = float(dev.std(ddof=1)) if n > 1 and not flat else 0.0
     cv = (std / abs(mean)) * 100 if mean != 0 else 0.0
     se = std / sqrt(n) if n > 1 else 0.0
     t = t_critical(n - 1) if n > 1 else 0.0
@@ -158,8 +170,9 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
 
 
 def p_value(abs_t: float, df: float) -> float:
-    """Two-tailed p-value from a t-statistic. Exact via scipy."""
-    return float(2.0 * sp.t.sf(abs_t, df))
+    """Two-tailed p-value from a t-statistic. Exact via scipy. The sign of t
+    is ignored, as in the JS binding."""
+    return float(2.0 * sp.t.sf(abs(abs_t), df))
 
 
 def approx_p_value(abs_t: float, df: float) -> float:
@@ -170,14 +183,18 @@ def approx_p_value(abs_t: float, df: float) -> float:
 def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     """Welch's t-test (unequal variance, two-sample).
 
-    Uses scipy.stats.ttest_ind(equal_var=False) for t and p. Effect size
-    is Glass's delta (baseline std as denominator), consistent with the
-    unequal-variance assumption.
+    t is diff / se at the Welch-Satterthwaite df, and p comes from scipy's
+    t distribution; the cross-validation suite holds both to
+    scipy.stats.ttest_ind(equal_var=False). Effect size is Glass's delta
+    (baseline std as denominator), consistent with the unequal-variance
+    assumption. With no spread in either group, t is 0 when the means match
+    and infinite with the sign of diff otherwise.
 
     Glass's delta sentinel when baseline std is 0: 99 (not inf) so the
     result is JSON-serializable. 0 when both groups are identical.
     verdict() reports None instead of either sentinel, and instead of p
-    when neither group has spread.
+    when neither group has spread. Returns None when either group holds
+    fewer than 2 scores, or a score is NaN or infinite.
     """
     sa = descriptive_stats(a)
     sb = descriptive_stats(b)
@@ -198,10 +215,12 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     u_b = (sb.std / scale) ** 2 / sb.n if scale > 0 else 0.0
     se = scale * sqrt(u_a + u_b)
 
-    # Zero-variance short circuit -- scipy returns nan for t and p here.
+    # Zero-variance short circuit. scipy gives t = +-inf with the sign of diff
+    # and p 0 here, or nan for both when the means are equal, and rounding can
+    # leave it a huge finite t instead. Return the exact limits.
     if se == 0:
         return WelchResult(
-            t=0.0 if diff == 0 else inf,
+            t=0.0 if diff == 0 else copysign(inf, diff),
             df=sa.n + sb.n - 2,
             p=1.0 if diff == 0 else 0.0,
             diff=diff,
@@ -240,21 +259,26 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
     difference is identical and nonzero (0 when the arms are identical),
     with p 0 (or 1). verdict() reports dz, p and the CI as None there
     instead. diff is mean(a - b), so positive means the variant scored
-    lower. Returns None when the sequences differ in length or hold fewer
-    than 2 items.
+    lower. Returns None when the sequences differ in length, hold fewer
+    than 2 items, or a score is NaN or infinite.
     """
     if len(a) != len(b) or len(a) < 2:
         return None
     d = descriptive_stats([x - y for x, y in zip(a, b, strict=True)])
-    assert d is not None
+    if d is None:
+        return None
     df = d.n - 1
 
     # Every item moved by the same amount, up to floating-point rounding in
-    # a - b. scipy returns nan (or ~1e15 with a cancellation warning) here.
+    # a - b. scipy gives t = +-inf and p 0 here (nan when every difference is
+    # 0), or ~1e15 with a cancellation warning when rounding leaves a sliver.
+    # descriptive_stats can also flatten the differences on its own: its
+    # rounding scale is the largest difference, up to twice the largest score
+    # when the arms have opposite signs, and a spread near 1e-170 squares to 0.
     scale = max(max(abs(x) for x in a), max(abs(y) for y in b))
-    if d.range <= 8 * np.finfo(float).eps * scale:
+    if d.std == 0 or d.range <= 8 * np.finfo(float).eps * scale:
         return PairedResult(
-            t=0.0 if d.mean == 0 else inf,
+            t=0.0 if d.mean == 0 else copysign(inf, d.mean),
             df=df,
             p=1.0 if d.mean == 0 else 0.0,
             diff=d.mean,
@@ -291,7 +315,10 @@ def _t_test_power(df: float, nc: float) -> float:
             return float(sp.norm.cdf((t * (1 - 1 / (4 * df)) - nc) / sqrt(1 + t * t / (2 * df))))
 
         return 1 - cdf(tc) + cdf(-tc)
-    return float(sp.nct.sf(tc, df, nc) + sp.nct.sf(tc, df, -nc))
+    # scipy 1.13's nct warns "divide by zero" on stderr for a subnormal nc; the
+    # clipped result is right, and the JS binding prints nothing.
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        return float(sp.nct.sf(tc, df, nc) + sp.nct.sf(tc, df, -nc))
 
 
 def _smallest_n(guess_raw: float, test: Callable[[int], bool]) -> float:
@@ -364,7 +391,8 @@ def required_n(std: float, delta: float) -> float:
     guess = 2 * (Z_95 + Z_POWER_80) ** 2 * (std / d) * (std / d)
     return _smallest_n(
         float(ceil(guess)) if isfinite(guess) else guess,
-        lambda n: _t_test_power(2 * n - 2, d / (std * sqrt(2 / n))) >= TARGET_POWER,
+        # d / std first: a tiny std times sqrt(2 / n) would underflow to 0.
+        lambda n: _t_test_power(2 * n - 2, d / std * sqrt(n / 2)) >= TARGET_POWER,
     )
 
 
@@ -385,7 +413,7 @@ def required_n_paired(sd_diff: float, delta: float) -> float:
     guess = (Z_95 + Z_POWER_80) ** 2 * (sd_diff / d) * (sd_diff / d)
     return _smallest_n(
         float(ceil(guess)) if isfinite(guess) else guess,
-        lambda n: _t_test_power(n - 1, d / (sd_diff / sqrt(n))) >= TARGET_POWER,
+        lambda n: _t_test_power(n - 1, d / sd_diff * sqrt(n)) >= TARGET_POWER,
     )
 
 
@@ -447,10 +475,17 @@ def verdict(
     paired_t_test keep their 99 / 0 sentinels.
 
     Returns None for invalid input: fewer than 2 values per arm, mismatched
-    lengths when paired, or a target that is not a positive number.
+    lengths when paired, a score that is NaN or infinite, a target that is
+    not a positive number, or a lower_is_better that is not True or False
+    (a numpy bool counts as one).
     """
     if not (isfinite(target) and target > 0):
         return None
+    # Any other value would compare unequal in the direction rule below (None,
+    # a string) and call every significant result improved, regressions included.
+    if not isinstance(lower_is_better, (bool, np.bool_)):
+        return None
+    lower_is_better = bool(lower_is_better)
     r: WelchResult | PairedResult | None = (
         paired_t_test(baseline, variant) if paired else welch_t_test(baseline, variant)
     )
@@ -490,7 +525,10 @@ def verdict(
             else:
                 sd_ratio = variant_stats.std / r.baseline_std
                 ratio = sd_ratio * sd_ratio
-                needed = _resolving_n(se1, lambda n: (n - 1) * (1 + 2 / (ratio + 1 / ratio)), target)
+                # A ratio that underflows to 0 (spreads over 1e154 apart) is
+                # df n - 1, as JS gets from 1 / 0 = Infinity.
+                factor = 1.0 if ratio == 0 else 1 + 2 / (ratio + 1 / ratio)
+                needed = _resolving_n(se1, lambda n: (n - 1) * factor, target)
 
     significant = shift - margin > 0 or shift + margin < 0
     if flat:

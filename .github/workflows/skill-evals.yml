@@ -12,9 +12,13 @@ on:
       threshold:
         description: Fail if any case scores below this (0 to 1)
         default: '1.0'
+      # The ceiling is on list price and covers both arms (with and without the
+      # plugin) and the judge calls. Keep it near twice a measured full run at
+      # these defaults, and raise it when cases are added: a run that hits it
+      # exits 2 with partial results, which fails the job.
       max_cost_usd:
-        description: Hard cost ceiling for the whole run
-        default: '5'
+        description: Cost ceiling in USD for the whole run, both arms and judge calls
+        default: '25'
 
 permissions:
   contents: read

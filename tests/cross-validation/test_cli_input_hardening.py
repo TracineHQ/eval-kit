@@ -1,5 +1,6 @@
 """CLI input hardening: repeated item ids, printed values past 1e19, integers
-too long to parse, ids in messages, and UTF-8 output whatever the locale.
+too long to parse, ids in messages, UTF-8 output whatever the locale, and
+closed streams.
 Every case runs both CLIs and expects the same exit code, stdout and stderr,
 no traceback, and the exact result written here.
 
@@ -13,12 +14,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_verdict_and_cli import JS_CLI, REPO, _raw, run_both  # noqa: E402
 
 SHAPE = 'must be a JSON array of numbers or an object of {"item id": number}'
-REPEAT_HINT = "give each item one score (average repeated calls first)"
+REPEAT_HINT = "give each item one score (average repeated calls first; not for pass/fail calls)"
 
 
 def both(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -142,12 +144,13 @@ def test_cli_prints_huge_values_without_a_traceback(tmp_path):
         r = both(["power", "--std", value, "--target", value])
         assert (r.returncode, r.stdout, r.stderr) == (0, expected, "")
 
-    # glassD past 1e21: a tiny baseline spread under a huge shift.
+    # glassD past 1e21: a tiny baseline spread under a huge shift. The variant
+    # mean is exactly 990000000000000.125, the mean of the stored doubles.
     base = _raw(tmp_path, "b.json", b"[0, 5e-7, 1e-6]")
     var = _raw(tmp_path, "v.json", b"[990000000000000, 990000000000000.1, 990000000000000.2]")
     r = both(compare(base, var))
     assert r.returncode == 0
-    assert "  glassD    1.98e+21\n" in r.stdout, r.stdout
+    assert "  glassD    1.9800000000000003e+21\n" in r.stdout, r.stdout
 
 
 def test_cli_long_integers_get_the_shape_error(tmp_path):
@@ -161,6 +164,16 @@ def test_cli_long_integers_get_the_shape_error(tmp_path):
             refused(both(compare(base, var)), f"{base} {SHAPE}")
     obj = _raw(tmp_path, "obj.json", b'{"a": ' + b"1" * 5000 + b', "b": 2}')
     refused(both(compare(obj, _raw(tmp_path, "v2.json", b'{"a": 1, "b": 2}'))), f"{obj} {SHAPE}")
+
+
+def test_cli_long_numeric_item_id_keeps_ordinary_verdict(tmp_path):
+    """Regression: a long numeric item id is not an array index in either CLI."""
+    key = "9" * 5000
+    base = _raw(tmp_path, "b.json", f'{{"{key}":1,"a":2,"b":3}}'.encode())
+    var = _raw(tmp_path, "v.json", f'{{"{key}":2,"a":4,"b":4}}'.encode())
+    result = both(compare(base, var))
+    assert result.returncode == 0
+    assert "CAN'T TELL YET. The 95% CI includes both no change and a 1-point shift." in result.stdout.splitlines()
 
 
 # ---------------------------------------------------------------------------
@@ -225,3 +238,55 @@ def test_cli_writes_utf8_whatever_the_locale(tmp_path):
             assert py.stdout or py.stderr
             if args == compare(base, var):
                 assert (py.returncode, py.stdout, py.stderr) == (2, b"", mismatch)
+
+
+# ---------------------------------------------------------------------------
+# Closed streams
+# ---------------------------------------------------------------------------
+
+GATE_LOW = b"[70.1, 71.4, 69.0, 72.5, 70.3, 71.1]"
+GATE_HIGH = b"[80.1, 81.4, 79.0, 82.5, 80.3, 81.1]"
+CLIS = {"js": ["node", str(JS_CLI)], "py": [sys.executable, "-m", "eval_kit"]}
+
+
+def closed(fd: int, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+    """Run cmd with fd closed, as `<&-` or `2>&-` leaves it."""
+    return subprocess.run(cmd, preexec_fn=lambda: os.close(fd), cwd=REPO, timeout=60, **kwargs)
+
+
+def test_cli_reads_a_closed_stdin_as_empty_in_both(tmp_path):
+    """Regression: the Python CLI read sys.stdin, which a closed fd 0 leaves as
+    None, and crashed (exit 1, read as regressed by --gate). Node reopens fd 0
+    on /dev/null, so both now say stdin is not valid JSON."""
+    var = _raw(tmp_path, "v.json", GATE_HIGH)
+    args = ["compare", "--baseline", "-", "--variant", var, "--target", "3", "--gate"]
+    for cmd in CLIS.values():
+        r = closed(0, cmd + args, capture_output=True, text=True)
+        assert (r.returncode, r.stdout, r.stderr) == (2, "", "eval-kit: stdin is not valid JSON\n"), cmd
+
+
+def test_cli_drops_errors_when_stderr_is_closed_in_both(tmp_path):
+    """Regression: with fd 2 closed the Python CLI printed its error on stdout,
+    where a --json reader expects JSON. Node drops it, and now Python does."""
+    missing = str(tmp_path / "missing.json")
+    for args in (["compare", "--baseline", missing, "--variant", missing, "--target", "1", "--json"], ["--nope"]):
+        for cmd in CLIS.values():
+            r = closed(2, cmd + args, stdout=subprocess.PIPE, text=True)
+            assert (r.returncode, r.stdout) == (2, ""), (cmd, args)
+
+
+def test_cli_keeps_the_gate_code_when_the_reader_leaves_in_both(tmp_path):
+    """Regression: when the reader of stdout had already left (eval-kit ... |
+    head), the Python CLI hit BrokenPipeError and exited 120 with a traceback.
+    Node drops the write and keeps the exit code; so does Python now."""
+    low, high = _raw(tmp_path, "low.json", GATE_LOW), _raw(tmp_path, "high.json", GATE_HIGH)
+    for base, var, extra, code in [(low, high, [], 0), (high, low, [], 1), (low, high, ["--json"], 0)]:
+        args = ["compare", "--baseline", base, "--variant", var, "--target", "3", "--gate", *extra]
+        for cmd in CLIS.values():
+            read, write = os.pipe()
+            os.close(read)
+            try:
+                r = subprocess.run(cmd + args, stdout=write, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+            finally:
+                os.close(write)
+            assert (r.returncode, r.stderr) == (code, b""), (cmd, args)

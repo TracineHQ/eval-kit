@@ -61,11 +61,25 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage or input error,
-3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
+error, 3 cant_tell or a constant arm (--gate).
 `;
 
 class UsageError extends Error {}
+
+// Any other exception is a bug here, not in the input. Exit 2 with one line
+// rather than Node's stack trace and exit 1, which --gate reads as regressed.
+// Same text as the Python CLI.
+const INTERNAL_ERROR =
+  'eval-kit: internal error, a bug in eval-kit and not in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues';
+
+// Pass/fail scores (every value 0 or 1) are refused: the t-tests misstate p
+// on them. Same text as the Python CLI.
+const BINARY_COMPARE =
+  'every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it; use an exact binomial or Bayesian method instead.';
+const BINARY_POWER =
+  'every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it; use an exact binomial or Bayesian method instead.';
+const allPassFail = (...arms) => arms.every((arm) => arm.every((x) => x === 0 || x === 1));
 
 // OS wording for the common read failures, so both CLIs say the same thing.
 const READ_ERRORS = {
@@ -165,7 +179,7 @@ function readScores(path) {
   }
   const repeat = firstRepeat(rawKeys);
   if (repeat !== null) {
-    throw new UsageError(`${name} repeats item id ${quoteId(repeat)}; give each item one score (average repeated calls first)`);
+    throw new UsageError(`${name} repeats item id ${quoteId(repeat)}; give each item one score (average repeated calls first; not for pass/fail calls)`);
   }
   const values = Array.isArray(data) ? data : data && typeof data === 'object' ? Object.values(data) : null;
   if (!values || !values.every((v) => typeof v === 'number' && Number.isFinite(v))) {
@@ -295,6 +309,7 @@ function runCompare(opts) {
   const target = parseTarget(opts.target);
   const { a, b, paired } = align(readScores(opts.baseline), readScores(opts.variant), opts.paired);
   if (a.length < 2 || b.length < 2) throw new UsageError('each arm needs at least 2 scores');
+  if (allPassFail(a, b)) throw new UsageError(BINARY_COMPARE);
 
   const v = verdict(a, b, { target, paired, lowerIsBetter: opts['lower-is-better'] });
   const sa = stats(a);
@@ -382,6 +397,7 @@ function runPower(opts) {
         constantArm = 'variant';
       }
     }
+    if (allPassFail(pilot.a, pilot.b)) throw new UsageError(BINARY_POWER);
   } else if (opts.baseline) {
     if (paired) throw new UsageError('--paired power needs --sd-diff, or --baseline and --variant from a pilot');
     const base = readScores(opts.baseline);
@@ -391,6 +407,7 @@ function runPower(opts) {
     }
     const s = stats(base.values);
     if (!s || s.n < 2) throw new UsageError('the baseline needs at least 2 scores');
+    if (allPassFail(base.values)) throw new UsageError(BINARY_POWER);
     spread = s.std;
     nBaseline = s.n;
     if (spread === 0) constant = `Every baseline run scored the same (${fixed(s.mean, 2)})`;
@@ -431,7 +448,8 @@ function parseErrorText(message) {
   if (unknown) return `unknown option: ${unknown[1]}`;
   const missing = message.match(/Option '(--[\w-]+)(?: <value>)?' argument (missing|is ambiguous)/);
   if (missing) return `${missing[1]} needs a value`;
-  const extra = message.match(/Option '(--[\w-]+)' does not take an argument/);
+  // A flag with a short alias comes as '-h, --help'.
+  const extra = message.match(/Option '(?:-\w, )?(--[\w-]+)' does not take an argument/);
   if (extra) return `${extra[1]} takes no value`;
   return message;
 }
@@ -454,6 +472,15 @@ function attachNegativeValues(argv) {
 }
 
 export function main(argv) {
+  try {
+    return run(argv);
+  } catch {
+    console.error(INTERNAL_ERROR);
+    return EXIT_USAGE;
+  }
+}
+
+function run(argv) {
   let parsed;
   try {
     parsed = parseArgs({

@@ -41,6 +41,17 @@ test('stats() uses Bessel-corrected sample variance (n-1)', () => {
   assert.equal(s.std, Math.sqrt(2.5));
 });
 
+test('stats() CI uses the t quantile at n - 1', () => {
+  // scipy.stats.ttest_1samp(x, 0).confidence_interval(0.95). The z quantile
+  // would give margins of 1.386 and 0.784.
+  const s = stats([1, 2, 3, 4, 5]);
+  assert.ok(Math.abs(s.ciMargin - 1.963243161477557) < 1e-9, String(s.ciMargin));
+  assert.ok(Math.abs(s.ciLo - 1.0367568385224428) < 1e-9, String(s.ciLo));
+  assert.ok(Math.abs(s.ciHi - 4.963243161477557) < 1e-9, String(s.ciHi));
+  const m = stats([0.1, 0.9]).ciMargin;
+  assert.ok(Math.abs(m - 5.082481894469878) < 1e-9, String(m));
+});
+
 test('stats() CV uses Math.abs(mean) to avoid sign errors near zero', () => {
   // Regression: pre-fix, a negative mean produced a negative CV.
   const s = stats([-10, -12, -8, -11, -9]);
@@ -56,6 +67,12 @@ test('stats() iterative min/max handles large arrays without stack overflow', ()
   assert.equal(s.max, 999_999);
 });
 
+test('stats() returns null when a value is NaN or infinite', () => {
+  assert.equal(stats([1, 2, NaN, 4]), null);
+  assert.equal(stats([1, Infinity]), null);
+  assert.equal(stats([-Infinity, 1]), null);
+});
+
 // ---------------------------------------------------------------------------
 // welchTTest()
 // ---------------------------------------------------------------------------
@@ -64,6 +81,12 @@ test('welchTTest() returns null when either group has fewer than 2 samples', () 
   assert.equal(welchTTest([1], [1, 2, 3]), null);
   assert.equal(welchTTest([1, 2, 3], [1]), null);
   assert.equal(welchTTest([], [1, 2, 3]), null);
+});
+
+test('welchTTest() returns null when a score is NaN or infinite', () => {
+  // Regression: NaN gave NaN fields with glassD 99; Infinity gave t Infinity, p 0.
+  assert.equal(welchTTest([1, NaN, 3], [0.5, 0.7]), null);
+  assert.equal(welchTTest([1, 2, 3], [1, Infinity]), null);
 });
 
 test('welchTTest() detects a meaningful difference between groups', () => {
@@ -120,11 +143,36 @@ test('welchTTest() returns near-zero t when groups have identical distribution',
 
 test('welchTTest() with two constant arms and different means', () => {
   const r = welchTTest([50, 50, 50], [60, 60, 60]);
-  // t is Infinity whatever the sign of diff (-10 here); se === 0 is the check.
-  assert.equal(r.t, Infinity);
+  // t takes the sign of diff, -10 here, as scipy's does; se === 0 is the check.
+  assert.equal(r.t, -Infinity);
   assert.equal(r.df, 4);
   assert.equal(r.se, 0);
   assert.equal(r.glassD, 99);
+});
+
+test('welchTTest() reads two arms at the same constant decimal as identical', () => {
+  // Regression: a sum / n mean drifts by an ulp with n, so these gave t
+  // Infinity, p 0 and glassD 99 instead of no difference at all.
+  for (const [c, na, nb] of [[0.1, 10, 3], [0.95, 10, 7], [0.9, 10, 3], [1e-12, 17, 50]]) {
+    const r = welchTTest(Array(na).fill(c), Array(nb).fill(c));
+    assert.deepEqual([r.t, r.p, r.glassD, r.diff], [0, 1, 0, 0], `${c} x${na} vs x${nb}`);
+  }
+  assert.equal(stats(Array(10).fill(0.1)).mean, 0.1);
+});
+
+test('stats() and welchTTest() take the plain mean when scores are more than DBL_MAX apart', () => {
+  // Regression: the deviations from the first score overflowed, so the mean
+  // came out -Infinity and std NaN. 0.2.0's plain mean is finite here.
+  const a = [1.5e308, -1.5e308, 1e308];
+  const b = [1, 2, 3];
+  const s = stats(a);
+  assert.equal(s.mean, 1e308 / 3);
+  assert.equal(s.std, Infinity);
+  for (const [x, y, sign] of [[a, b, 1], [b, a, -1]]) {
+    const r = welchTTest(x, y);
+    assert.ok(Number.isFinite(r.diff) && Math.sign(r.diff) === sign, String(r.diff));
+    assert.ok(Number.isNaN(r.t) && Number.isNaN(r.p));
+  }
 });
 
 test('welchTTest() pins t, df and p at unequal variances', () => {
@@ -203,6 +251,12 @@ test('pairedTTest() returns null for mismatched lengths or fewer than 2 items', 
   assert.equal(pairedTTest([1], [2]), null);
 });
 
+test('pairedTTest() returns null when a score is NaN or infinite', () => {
+  assert.equal(pairedTTest([1, 2, 3], [1, NaN, 3]), null);
+  assert.equal(pairedTTest([1, 2, 3], [1, 2, -Infinity]), null);
+  assert.equal(pairedTTest([Infinity, 2], [Infinity, 3]), null);
+});
+
 test('pairedTTest() matches scipy ttest_rel', () => {
   // scipy.stats.ttest_rel([80,72,91,65,77], [78,70,90,62,76])
   const r = pairedTTest([80, 72, 91, 65, 77], [78, 70, 90, 62, 76]);
@@ -226,6 +280,39 @@ test('pairedTTest() returns dz=99 sentinel when every difference is identical an
   assert.equal(r.dz, 99);
   assert.equal(r.p, 0);
   assert.equal(r.se, 0);
+});
+
+test("pairedTTest() returns the sentinel when the differences' spread rounds to 0", () => {
+  // Regression: arms on opposite sides of 0 whose differences agree to a few
+  // ulps, or differences near 1e-170, gave dz Infinity here and crashed Python.
+  for (const [a, b] of [
+    [[1, 1.0000000000000022], [-1, -1]],
+    [[0.5, 0.5000000000000011], [-0.5, -0.5]],
+    [[60, 60.000000000000085, 60.00000000000017], [-40, -40, -40]],
+    [[0.3, 0.3, 0.3000000000000005], [-0.3, -0.3, -0.3]],
+    [[0, 1e-170], [0, 0]],
+  ]) {
+    const r = pairedTTest(a, b);
+    assert.deepEqual([r.dz, r.sdDiff, r.se, r.p], [99, 0, 0, 0], JSON.stringify([a, b]));
+  }
+});
+
+test('pairedTTest() calls differences flat up to 8 ulps of the largest score', () => {
+  // 64 is a power of 2, so its ulp is 64 * EPSILON and the edge is exactly 8
+  // ulps: differences spanning 6 ulps are no spread, 9 ulps a real one.
+  const ulp = 64 * Number.EPSILON;
+  const base = [64, 64, 64, 64];
+  const flat = pairedTTest(base, base.map((v, i) => v + i * 2 * ulp));
+  assert.deepEqual([flat.dz, flat.sdDiff, flat.se, flat.p], [99, 0, 0, 0]);
+  // Differences 0, 3, 6 and 9 ulps: sample std sqrt(15) ulps, |dz| 4.5 / sqrt(15).
+  const real = pairedTTest(base, base.map((v, i) => v + i * 3 * ulp));
+  assert.ok(Math.abs(real.sdDiff / (Math.sqrt(15) * ulp) - 1) < 1e-12, String(real.sdDiff));
+  assert.ok(Math.abs(Math.abs(real.dz) - 4.5 / Math.sqrt(15)) < 1e-9, String(real.dz));
+});
+
+test('pairedTTest() gives t the sign of diff when every difference is the same', () => {
+  assert.equal(pairedTTest([5, 6, 7], [4, 5, 6]).t, Infinity);
+  assert.equal(pairedTTest([4, 5, 6], [5, 6, 7]).t, -Infinity);
 });
 
 test('pairedTTest() returns dz=0 and p=1 when arms are identical', () => {
@@ -255,6 +342,38 @@ test('requiredNPaired() returns Infinity for zero delta', () => {
   assert.equal(requiredNPaired(8, 0), Infinity);
 });
 
+test('requiredNPaired() takes the exact noncentral t at df 1', () => {
+  // At two items nc reaches 17.08 and scipy's power just clears 0.80 (0.808 to
+  // 0.820), so 2 is the answer. The normal shortcut past |nc| 37 is far off at
+  // df 1: switched on below nc 17.08, it gives 3 here.
+  for (const d of [11.75, 12, 12.08]) assert.equal(requiredNPaired(1, d), 2, String(d));
+});
+
+test('requiredN(), requiredNPaired() and verdict().needed are exact at millions of runs', () => {
+  // Regression: from about 1.6e6 runs JS power drifted by up to 4e-9 near df 1e8,
+  // so these came out one off from Python and from the exact answer.
+  assert.equal(requiredN(1, 0.0031293263670743973), 1603006);
+  assert.equal(requiredN(1, 0.002406579227202222), 2710419);
+  assert.equal(requiredN(1, 0.0006020988607437198), 43301307);
+  assert.equal(requiredN(1, 0.0004934995186935081), 64455970);
+  assert.equal(requiredN(1, 0.00043318213387067334), 83655701);
+  assert.equal(requiredNPaired(1, 0.0008603777463324598), 10602991);
+  assert.equal(requiredNPaired(6.2405075662553875, 0.007377923430113166), 5615370);
+  const v = verdict([0, 0], [1, 0], { target: 0.0003149497482671578, paired: true });
+  assert.equal(v.needed, 77453966);
+});
+
+test('requiredN() and requiredNPaired() answer at extreme spread-to-target ratios', () => {
+  // Regression: JS returned Infinity (the CLI said the target was too small for
+  // the spread) and Python divided by zero, where these are the answers.
+  assert.equal(requiredN(2e-300, 1e10), 2);
+  assert.equal(requiredN(1e-160, 1), 2);
+  assert.equal(requiredN(1, 1e200), 2);
+  assert.equal(requiredN(5e-324, 5e-324), 17);
+  assert.equal(requiredNPaired(5e-324, 5e-324), 10);
+  assert.equal(requiredNPaired(1e-320, 1), 2);
+});
+
 // ---------------------------------------------------------------------------
 // pValue()
 // ---------------------------------------------------------------------------
@@ -275,6 +394,11 @@ test('pValue() uses the t-distribution, not the normal, at df=30', () => {
 test('pValue() handles t=0 and t=Infinity', () => {
   assert.equal(pValue(0, 10), 1);
   assert.equal(pValue(Infinity, 10), 0);
+});
+
+test('pValue() ignores the sign of t', () => {
+  assert.equal(pValue(-2.5, 20), pValue(2.5, 20));
+  assert.equal(pValue(-Infinity, 10), 0);
 });
 
 test('pValue() and tCritical() at infinite df', () => {
@@ -300,6 +424,16 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
   assert.ok(Math.abs(tCritical(12) - 2.1788128296672284) < 1e-9);
   assert.ok(Math.abs(tCritical(100) - 1.983971518523552) < 1e-9);
   assert.ok(Math.abs(tCritical(1000) - 1.9623390808264078) < 1e-9);
+});
+
+test('tCritical() holds scipy to 1e-15 past df 1e5', () => {
+  // Regression: bisection on pValue, which loses about df * eps, was off by
+  // about 1e-5 at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15
+  // and 4.21e15.
+  assert.ok(Math.abs(tCritical(3206010) - 1.9599647244853784) < 1e-15);
+  assert.ok(Math.abs(tCritical(1e8) - 1.9599640082627663) < 1e-15);
+  assert.ok(Math.abs(tCritical(1e12) - 1.9599639845424262) < 1e-15);
+  assert.ok(Math.abs(tCritical(1e20) - 1.9599639845400538) < 1e-15);
 });
 
 test('tCritical() returns 0 for df <= 0', () => {
@@ -436,6 +570,20 @@ test('verdict() returns null for invalid input', () => {
   assert.equal(verdict([1, 2, 3], [4, 5, 6], { target: NaN }), null);
   // JS-only: Python's target is a required positional argument, so it cannot be omitted.
   assert.equal(verdict([1, 2, 3], [4, 5, 6]), null);
+  assert.equal(verdict([1, 2, NaN], [4, 5, 6], { target: 1 }), null);
+  assert.equal(verdict([1, 2, 3], [4, 5, Infinity], { target: 1, paired: true }), null);
+});
+
+test('verdict() returns null when lowerIsBetter is not true or false', () => {
+  // Regression: any other value made every significant result improved, a
+  // regression included. This one drops 3.25 points: regressed, or improved
+  // with lowerIsBetter true.
+  const drop = [77.3, 78.9, 76.1, 79.4, 77.8, 76.7, 79.1, 78.2];
+  for (const lowerIsBetter of [0, 1, null, 'false']) {
+    assert.equal(verdict(BASE, drop, { target: 1, lowerIsBetter }), null, String(lowerIsBetter));
+  }
+  assert.equal(verdict(BASE, drop, { target: 1, lowerIsBetter: false }).verdict, 'regressed');
+  assert.equal(verdict(BASE, drop, { target: 1, lowerIsBetter: true }).verdict, 'improved');
 });
 
 test('verdict() calls a paired improvement significant', () => {
@@ -451,6 +599,12 @@ test('verdict() counts the paired items needed at df n - 1', () => {
   // At df n the search would stop one item early, at 5.
   const v = verdict([40, 55, 62, 70, 78], [41, 58, 64, 74, 80], { target: 2.75, paired: true });
   assert.equal(v.needed, 6);
+});
+
+test('verdict() sizes a Welch run when one spread is under 1e-154 of the other', () => {
+  // The variance ratio underflows to 0, so df is n - 1. Python divided by zero here.
+  const v = verdict([0, 1000, 2000], [0, 1e-160, 2e-160], { target: 100 });
+  assert.deepEqual([v.verdict, v.reason, v.needed, v.constantArm], ['cant_tell', 'underpowered', 1540, null]);
 });
 
 // ---------------------------------------------------------------------------
@@ -481,6 +635,29 @@ function cliJson(...args) {
 
 const PILOT_BASE = [80.1, 82.4, 79.0, 83.5];
 const PILOT_VARI = [83.9, 81.2, 86.0, 84.7];
+
+test('cli: an unexpected exception exits 2 with one line, not a stack trace', async () => {
+  // Regression: it escaped main(), so Node printed a stack trace and exited 1,
+  // which --gate reads as regressed.
+  const { main } = await import('../cli.mjs');
+  const { log, error } = console;
+  const errors = [];
+  console.log = () => {
+    throw new Error('injected');
+  };
+  console.error = (text) => errors.push(text);
+  let code;
+  try {
+    code = main(['power', '--std', '8', '--target', '5']);
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+  assert.equal(code, 2);
+  assert.deepEqual(errors, [
+    'eval-kit: internal error, a bug in eval-kit and not in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues',
+  ]);
+});
 
 test('cli power sizes two arrays as independent runs, from the pooled std', () => {
   // Regression: 0.1.0 paired two arrays by index, answered in items, and
@@ -598,6 +775,35 @@ test('cli refuses a repeated value flag', () => {
   assert.equal(cli('power', '--std', '2', '--target', '3', '--json', '--json').code, 0);
 });
 
+test('cli names a bad flag the way parseArgs does', () => {
+  // Regression: parseArgs' own text came through for --help=1 ("Option '-h,
+  // --help' does not take an argument"), and Python said "unknown option: --"
+  // for --=x. A token is flag=value only when an = comes after its first letter.
+  for (const [token, message] of [
+    ['--help=1', '--help takes no value'],
+    ['--=x', 'unknown option: --=x'],
+    ['--=', 'unknown option: --='],
+    ['--=x=y', 'unknown option: --'],
+  ]) {
+    assert.deepEqual(cli('power', token), { code: 2, out: '', err: `eval-kit: ${message}\nRun eval-kit --help for usage.\n` }, token);
+  }
+});
+
+test('cli counts the smaller Welch arm as the runs you have', () => {
+  // Welch adds runs to both arms, so with 12 and 4 the count to beat is 4, in
+  // either order. Counting 12 would drop the line at target 4 and misstate it at 2.5.
+  const twelve = scoreFile([...PILOT_BASE, 81.2, 80.6, 82.9, 79.8, 81.7, 80.9, 82.2, 81.4]);
+  const four = scoreFile(PILOT_VARI);
+  for (const [base, vari] of [[twelve, four], [four, twelve]]) {
+    for (const [target, needed] of [['4', 8], ['2.5', 16]]) {
+      const r = cli('compare', '--baseline', base, '--variant', vari, '--target', target);
+      assert.equal(r.code, 0, r.err);
+      const line = `Resolving it takes ${needed} runs per arm at the spread seen so far; you have 4.`;
+      assert.ok(r.out.split('\n').includes(line), `target ${target}:\n${r.out}`);
+    }
+  }
+});
+
 test('cli compare prints the CI, p and effect as undefined when neither arm has spread', () => {
   // Regression: 0.1.0 printed glassD 99.00, p < 0.001 and a zero-width CI here.
   const at80 = scoreFile([80, 80, 80, 80, 80]);
@@ -639,6 +845,23 @@ test('cli compare prints the spread line', () => {
   assert.equal(paired.out.split('\n')[6], '  spread    1.00 (sd of differences)');
 });
 
+test('cli refuses scores that are all 0 or 1', () => {
+  // Regression: before the refusal, 40 pass/fail items (29 and 33 passes) printed
+  // IMPROVED, p 0.044, from a paired t-test; the exact sign test gives 0.125.
+  const base = scoreFile([1, 0, 1, 1]);
+  const vari = scoreFile([1, 1, 1, 0]);
+  for (const extra of [[], ['--gate'], ['--json']]) {
+    const r = cli('compare', '--baseline', base, '--variant', vari, '--target', '0.05', ...extra);
+    assert.deepEqual([r.code, r.out], [2, '']);
+    assert.equal(r.err, 'eval-kit: every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so compare refuses it; use an exact binomial or Bayesian method instead.\n');
+  }
+  const power = cli('power', '--baseline', base, '--target', '0.05');
+  assert.deepEqual([power.code, power.out], [2, '']);
+  assert.equal(power.err, 'eval-kit: every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, so power refuses it; use an exact binomial or Bayesian method instead.\n');
+  // One score that is not 0 or 1 runs the test.
+  assert.equal(cli('compare', '--baseline', base, '--variant', scoreFile([1, 1, 1, 0.5]), '--target', '0.05').code, 0);
+});
+
 test('cli --gate holds on a constant arm unless the verdict is regressed', () => {
   // Regression: 0.1.x exited 0 on an improved verdict over a constant baseline,
   // while the text said to check the harness before trusting it.
@@ -676,7 +899,7 @@ test('cli refuses a repeated item id', () => {
   };
   const base = raw('{"r1":1.9,"r1":2.4,"r1":2.1,"r2":3.0,"r2":3.3,"r3":1.2}');
   const vari = raw('{"r1":1.6,"r2":2.9,"r3":1.0}');
-  const hint = 'give each item one score (average repeated calls first)';
+  const hint = 'give each item one score (average repeated calls first; not for pass/fail calls)';
   const r = cli('compare', '--baseline', base, '--variant', vari, '--target', '1', '--lower-is-better');
   assert.deepEqual(r, { code: 2, out: '', err: `eval-kit: ${base} repeats item id "r1"; ${hint}\n` });
   // The first id whose second occurrence comes first, decoded and quoted.

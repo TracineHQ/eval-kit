@@ -9,10 +9,12 @@ Licensed under the Apache License, Version 2.0.
 from __future__ import annotations
 
 import json
+import os
 import re
+import select
 import sys
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from math import isfinite, sqrt
@@ -74,8 +76,8 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage or input error,
-3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
+error, 3 cant_tell or a constant arm (--gate).
 """
 
 # verdict() field names in the JSON contract shared with the JS CLI.
@@ -94,24 +96,93 @@ class UsageError(Exception):
     pass
 
 
+# Any other exception is a bug here, not in the input. Exit 2 with one line
+# rather than a traceback and exit 1, which --gate reads as regressed. Same
+# text as the JS CLI.
+_INTERNAL_ERROR = (
+    "eval-kit: internal error, a bug in eval-kit and not in your input. "
+    "Please report it: https://github.com/TracineHQ/eval-kit/issues"
+)
+
+
+# Pass/fail scores (every value 0 or 1) are refused: the t-tests misstate p
+# on them. Same text as the JS CLI.
+_BINARY_COMPARE = (
+    "every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
+    "so compare refuses it; use an exact binomial or Bayesian method instead."
+)
+_BINARY_POWER = (
+    "every pilot score is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "
+    "so power refuses it; use an exact binomial or Bayesian method instead."
+)
+
+
+def _all_pass_fail(*arms: Sequence[float]) -> bool:
+    return all(x == 0.0 or x == 1.0 for arm in arms for x in arm)
+
+
 MAX_SAFE_INTEGER = 2**53 - 1  # JS Number.MAX_SAFE_INTEGER
 MAX_DEPTH = 64
 
 
-def _say(text: str, stream: Any = None) -> None:
+_STDOUT: Any = object()
+
+
+def _say(text: str, stream: Any = _STDOUT) -> None:
     """Write text and a newline as UTF-8 with a \\n line end, as Node does,
     whatever the stream encoding or platform. Lone surrogates (from JSON like
     "\\ud800") come out as U+FFFD, as Node writes them, instead of raising or
-    escaping."""
-    out = stream or sys.stdout
+    escaping. A stream that is closed, whose reader has left, or that fails to
+    take the write (a full disk, a read-only fd) drops the text, as Node's
+    console does, so the exit code stands. A full non-blocking pipe is waited
+    out, as Node does, not dropped."""
+    out = sys.stdout if stream is _STDOUT else stream
+    if out is None:  # the fd was closed at startup (2>&-); Node writes to /dev/null
+        return
     clean = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     buffer = getattr(out, "buffer", None)
     if buffer is None:
         print(clean, file=out)
         return
-    out.flush()
-    buffer.write((clean + "\n").encode("utf-8"))
-    buffer.flush()
+    # On a full pipe that something sharing it left O_NONBLOCK, a write cannot
+    # complete (EAGAIN). That is not a failed write: wait for room and send the
+    # rest, as libuv does for Node. A BufferedWriter raises BlockingIOError; the
+    # raw FileIO that -u and PYTHONUNBUFFERED give returns None or a short count.
+    # Never clear O_NONBLOCK instead: the flag is shared with the parent and
+    # every other process on the pipe.
+    try:
+        _until_sent(out, out.flush)
+        data = memoryview((clean + "\n").encode("utf-8"))
+        while data:
+            try:
+                sent = buffer.write(data)
+            except BlockingIOError as err:
+                sent = err.characters_written
+            data = data[sent or 0 :]
+            if data:
+                _wait_for_room(out)
+        _until_sent(out, buffer.flush)
+    except OSError:
+        # The reader left (eval-kit ... | head), or the write failed. Point the fd
+        # at /dev/null so the flush at exit is quiet too.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, out.fileno())
+        os.close(devnull)
+
+
+def _wait_for_room(out: Any) -> None:
+    """Block until out's fd, a full non-blocking pipe, can take more bytes."""
+    select.select([], [out.fileno()], [])
+
+
+def _until_sent(out: Any, flush: Callable[[], object]) -> None:
+    """Call flush, waiting for room whenever a full non-blocking pipe refuses it."""
+    while True:
+        try:
+            flush()
+            return
+        except BlockingIOError:
+            _wait_for_room(out)
 
 
 def _quote_id(item_id: str) -> str:
@@ -160,7 +231,13 @@ def _js_key_order(data: dict[str, Any]) -> dict[str, Any]:
     see items in the same order in both CLIs."""
 
     def is_index(key: str) -> bool:
-        return key.isdigit() and key.isascii() and (key == "0" or key[0] != "0") and int(key) < 2**32 - 1
+        return (
+            len(key) <= 10
+            and key.isdigit()
+            and key.isascii()
+            and (key == "0" or key[0] != "0")
+            and int(key) < 2**32 - 1
+        )
 
     indexed = sorted((k for k in data if is_index(k)), key=int)
     return {**{k: data[k] for k in indexed}, **{k: v for k, v in data.items() if not is_index(k)}}
@@ -201,7 +278,11 @@ def _as_float(v: Any) -> float | None:
 def _read_scores(path: str) -> dict[str, Any]:
     name = "stdin" if path == "-" else path
     try:
-        raw = sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes()
+        if path != "-":
+            raw = Path(path).read_bytes()
+        else:
+            # A closed fd 0 leaves sys.stdin as None; Node reopens it on /dev/null.
+            raw = sys.stdin.buffer.read() if sys.stdin is not None else b""
     except OSError as err:
         raise UsageError(f"cannot read {name}: {err.strerror}") from None
     # Invalid UTF-8 decodes to U+FFFD, as Node's readFileSync does.
@@ -216,7 +297,10 @@ def _read_scores(path: str) -> dict[str, Any]:
     # Only the top-level object holds item ids; a nested one fails the shape check.
     if isinstance(data, _JsonObject) and data.repeated is not None:
         repeated = _quote_id(data.repeated)
-        raise UsageError(f"{name} repeats item id {repeated}; give each item one score (average repeated calls first)")
+        raise UsageError(
+            f"{name} repeats item id {repeated}; give each item one score "
+            "(average repeated calls first; not for pass/fail calls)"
+        )
     if isinstance(data, dict):
         data = _js_key_order(data)
     raw_values = list(data.values()) if isinstance(data, dict) else data
@@ -427,6 +511,8 @@ def _run_compare(args: Args) -> int:
     a, b, paired = _align(_read_scores(args.baseline), _read_scores(args.variant), args.paired)
     if len(a) < 2 or len(b) < 2:
         raise UsageError("each arm needs at least 2 scores")
+    if _all_pass_fail(a, b):
+        raise UsageError(_BINARY_COMPARE)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -523,6 +609,8 @@ def _run_power(args: Args) -> int:
             elif sb.std == 0:
                 constant = f"Every variant run scored the same ({_fixed(sb.mean, 2)})"
                 constant_arm = "variant"
+        if _all_pass_fail(a, b):
+            raise UsageError(_BINARY_POWER)
     elif args.baseline:
         if paired:
             raise UsageError("--paired power needs --sd-diff, or --baseline and --variant from a pilot")
@@ -536,6 +624,8 @@ def _run_power(args: Args) -> int:
         s = descriptive_stats(base["values"])
         if s is None or s.n < 2:
             raise UsageError("the baseline needs at least 2 scores")
+        if _all_pass_fail(base["values"]):
+            raise UsageError(_BINARY_POWER)
         spread = s.std
         n_baseline = s.n
         if spread == 0:
@@ -627,7 +717,9 @@ def _parse_args(argv: Sequence[str]) -> Args:
             args.command += tokens[i:]
             break
         if token.startswith("--"):
-            name, eq, value = token[2:].partition("=")
+            # As parseArgs: flag=value only when an = follows the flag's first
+            # character, so --=x is a flag named "=x" and --=x=y one named "".
+            name, eq, value = token[2:].partition("=") if "=" in token[3:] else (token[2:], "", "")
             attr = name.replace("-", "_")
             if name in VALUE_FLAGS:
                 if not eq:
@@ -663,6 +755,14 @@ def _parse_args(argv: Sequence[str]) -> Args:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except Exception:
+        _say(_INTERNAL_ERROR, sys.stderr)
+        return EXIT_USAGE
+
+
+def _main(argv: Sequence[str] | None) -> int:
     try:
         args = _parse_args(sys.argv[1:] if argv is None else argv)
     except UsageError as err:

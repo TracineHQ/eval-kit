@@ -37,6 +37,11 @@ instead of passing or failing it. Reproduce the table with `node js/examples/ver
 
 Standalone, as a backup: `/plugin marketplace add TracineHQ/eval-kit`, then `/plugin install eval-kit@tracinehq`.
 
+**Registry packages, from 0.3.0:** `npm install @tracinehq/eval-kit` (or `npx -y @tracinehq/eval-kit`)
+for the CLI and JS library, and `pip install tracine-eval-kit` (or `uvx tracine-eval-kit`) for
+Python 3.12+. Both registries refuse the plain name `eval-kit` as too close to `evalkit`. See the
+[JS](js/README.md) and [Python](python/README.md) READMEs.
+
 **CLI and JS library (Node 22+, no dependencies):** run in place from a clone.
 
 ```bash
@@ -46,7 +51,7 @@ node js/cli.mjs --help
 
 For the library alone, `js/lib/stats.mjs` is self-contained: copy it into your project.
 
-**Python (not on PyPI):** `cd python && pip install -e .` from the clone. Same functions in
+**Python:** `cd python && pip install -e .` from the clone. Same functions in
 snake_case, and an `eval-kit` command.
 
 ## Two designs, two tests
@@ -98,9 +103,25 @@ print(required_n(descriptive_stats(baseline).std, 5))
 
 ## Command line
 
-`node js/cli.mjs`, or `eval-kit` from the Python package. Both print identical text, errors, and
-exit codes; `--json` output matches in every key and token except the last digits of computed
-floats (they agree to 1e-9). The Claude Code skill runs it for every number.
+`node js/cli.mjs`, or `eval-kit` from the Python package; the Claude Code skill runs it for every
+number. The two are built to print the same text, errors and exit codes, and CI compares them on
+a wide set of inputs. `--json` output has the same keys, and the same tokens apart from computed
+floats and the threshold cases below. The cross-validation tests hold those floats to 1e-9
+(relative or absolute, whichever is looser) on scores of everyday size. Where they can differ:
+
+- Computed numbers. JS computes the t critical value, p and power itself, where Python calls
+  scipy, whose precision varies by version, and the two round some arithmetic differently. So a
+  printed number can differ in its last digits (or print `0.00` against `+0.00`), in more of them
+  as scores grow.
+- Anything decided by comparing a computed number with a threshold can differ when the number
+  sits within that difference of it, such as a CI bound against zero or the `--target`, the
+  shift against the `--target`, or power against 80%. Then the two CLIs can give a different
+  verdict, exit code, run count (`needed` in `--json`) or line of text, in the text output and
+  `--json` alike.
+- Unusual inputs. Error text can differ for uncommon read errors and odd option spellings, and
+  some inputs change the exit code too, including a score path ending in `/`, a path that is not
+  valid UTF-8, a score file over 512 MiB, a directory as stdin, stdout or stderr, a non-blocking
+  stdin, and odd flag forms such as `-h-`.
 
 With `base.json` as `[80.1, 82.4, 79.0, 83.5]` and `new.json` as `[83.9, 81.2, 86.0, 84.7]`:
 
@@ -142,8 +163,11 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
   95% CI, p, and effect size as `undefined`. `--json` keeps its shape and reports them as null:
   `ciLo`, `ciHi`, `p`, `effect` and `needed` are all null.
 - **`power`** sizes the comparison first: `node js/cli.mjs power --baseline pilot.json --target 3`
-  gives the n with 80% power to detect a target-sized shift, from the baseline's std. Add
-  `--variant` and it reads the design the way `compare` does. Two arrays are independent runs,
+  gives the n with 80% power to detect a target-sized shift, from the baseline's std. That n is
+  for detection. A run gated with `--gate` needs the larger n that `compare` reports as
+  resolving (`needed` in `--json`), about twice as many: at the `power` n an unchanged build
+  still comes back `cant_tell`, exit 3, about a third of the time, and at the resolving n it
+  rarely does. Add `--variant` and it reads the design the way `compare` does. Two arrays are independent runs,
   sized from the pooled std of both arms, `sqrt((sd_baseline^2 + sd_variant^2) / 2)`: at equal n
   per arm that gives the standard error the two spreads give, so a noisier variant raises the
   count instead of being assumed away. Objects keyed by item id, or arrays with `--paired`, are
@@ -156,7 +180,9 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
   two-array pilot.
 - **"Resolving it takes N"** in a `cant_tell` is a different, larger n: at the spread seen so
   far, the 95% CI at N is under half the target on each side, so it cannot span both no change
-  and the target. Every verdict at N is a call.
+  and the target. A fresh run at N usually resolves it. One noisier than the first look, common
+  when that had under about 10 runs or long tails, can come back `cant_tell` with a new, larger N:
+  run fresh at that one, never top up.
 - **`--json`** prints the `verdict()` result. `spread` is the sd of differences (paired) or the
   pooled std of both arms (Welch): pass it to `power --sd-diff` or `--std` to size the next run.
   **`--gate`** turns it into an exit code for CI:
@@ -165,7 +191,7 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
 |---|---|
 | 0 | `improved` or `no_change` with spread in both arms (and every run without `--gate`) |
 | 1 | `regressed`, constant arm or not |
-| 2 | Usage or input error |
+| 2 | Usage or input error. Also an internal error: one line saying it is a bug in eval-kit, not in the input |
 | 3 | `cant_tell`: not enough data to call it either way. Also `improved` or `no_change` with a constant arm (`constantArm` set) |
 
 A separate code for "can't tell yet" lets a pipeline hold a merge for more runs instead of
@@ -190,31 +216,35 @@ Return field names follow the same convention.
 | t-critical for 95% CI | `tCritical(df)` | `t_critical(df)` | `number` |
 
 `approxPValue` / `approx_p_value` remain as aliases of `pValue` / `p_value` from
-0.0.x, when the JS side approximated. Cross-validation holds every numeric output in both
-implementations to scipy within 1e-9, including fractional Welch df. P-values are held
-to 1e-9 relative with no absolute floor through df 1e7, so small tail p-values keep their
-digits, and to 1e-9 absolute at larger df.
+0.0.x, when the JS side approximated. On its test inputs, cross-validation holds every numeric
+output in both implementations to scipy within 1e-9, including fractional Welch df. P-values
+are held to 1e-9 relative with no absolute floor through df 1e7, so small tail p-values keep
+their digits, and to 1e-9 absolute through df 1e8.
 
 ## Notable design choices
 
 - **Glass's delta, not Cohen's d.** Cohen's d divides by a pooled standard deviation, a well-defined yardstick only when both groups share one spread. Welch's test is for when they may not. Glass's delta divides by the baseline's standard deviation alone, so the effect is measured in units of the thing you compare against. The trade: it is noisier at small n and not symmetric in the two groups.
 - **`requiredN` is exact.** The smallest n per arm whose power under the noncentral t reaches 0.80 (alpha 0.05 two-tailed), matching statsmodels and Cohen's tables (d = 0.5 needs 64). The textbook z formula runs one to two short at small n. Past 10^8 runs per arm it returns the z value, which is within 1e-5 of exact there. It assumes the variant's spread matches the baseline's, so it underestimates when the variant is noisier. That is why the CLI's two-arm `power` pilot sizes from the pooled std of both arms.
 - **`requiredNPaired` sizes items, not runs.** Each item already contributes both arms, so there is no factor of 2. The spread that matters is that of the per-item differences, which is small when items are correlated.
-- **Sentinel over Infinity for effect sizes.** `welchTTest` and `pairedTTest` give `glassD = 99` (or `dz = 99`) when the relevant std is 0, so threshold checks still fire and JSON stays intact. In that branch `t` is still `Infinity` (serializes to `null`); check `se === 0` first. `verdict()` reports `effect` as null there instead, and `ciLo`, `ciHi` and `p` as null when there is no spread at all, so the decision never carries a placeholder. At n = 1, `std`, `se` and `ciMargin` are 0 by construction (no spread estimate), not a claim of precision; the t-tests refuse n < 2 for this reason.
-- **Full t-distribution without dependencies.** The JS p-value is a regularized incomplete beta function (Lanczos log-gamma, continued fraction); `tCritical` inverts it by bisection, and power analysis uses a noncentral t (Lenth's AS 243). No lookup tables, no normal approximation.
+- **Sentinel over Infinity for effect sizes.** `welchTTest` gives `glassD = 99` whenever the baseline std is 0 and `diff` is not, even when the variant has spread and `t` is finite, so check `baselineStd === 0` before reading `glassD`. `pairedTTest` gives `dz = 99` when the differences have no spread (`sdDiff === 0`): every difference the same nonzero value, up to floating-point rounding, or so small that their squares underflow; there `se` is 0 and `t` is infinite with the sign of `diff` (`JSON.stringify` gives `null`). Either way threshold checks still fire and JSON stays intact. Real effects can be larger than 99, so the value alone does not mark the sentinel. `verdict()` reports `effect` as null there instead, and `ciLo`, `ciHi` and `p` as null when there is no spread at all, so the decision never carries a placeholder. At n = 1, `std`, `se` and `ciMargin` are 0 by construction (no spread estimate), not a claim of precision; the t-tests refuse n < 2 for this reason.
+- **Full t-distribution without dependencies.** The JS p-value is a regularized incomplete beta function (Lanczos log-gamma, continued fraction); `tCritical` inverts it by bisection, or past df 1e5 sums the t quantile's expansion in 1/df, which is exact to double precision there; power analysis uses a noncentral t (Lenth's AS 243). Both bindings switch to a normal approximation past a noncentrality of 37, where power at alpha 0.05 is above 0.99 at any n, so the required n does not change. No lookup tables.
 
 ## Scope and related work
 
 eval-kit compares two conditions with t-based tests. It is the right tool for mean scores that
 are roughly continuous. It does not do:
 
+- **Lopsided paired changes on a small suite.** When most items hold still and a few move a lot
+  (a rubric with a few levels, a fix that touches a handful of items), the paired t-test can call
+  `improved` several times as often as its 5% allows. Count the items that went up and down
+  before trusting the verdict.
 - **Clustered standard errors** for items that come in related groups (several questions per
   document, say). See Miller 2024 below.
-- **Pass/fail scores**, at any suite size. The CLI still accepts them, so check first whether every
-  score is 0 or 1. On the same items in both arms, the paired t-test misstates p when few items
-  flip between the arms, however many items there are; use McNemar's exact test. On different
-  items, use exact binomial or Bayesian methods: t- and z-based intervals are unreliable below a
-  few hundred items (Bowyer et al. below).
+- **Pass/fail scores**, at any suite size. The CLI refuses input where every score is 0 or 1
+  (exit 2); the library functions do not check. On the same items in both arms, the paired t-test
+  misstates p when few items flip between the arms, however many items there are; use McNemar's
+  exact test. On different items, use exact binomial or Bayesian methods: t- and z-based intervals
+  are unreliable below a few hundred items (Bowyer et al. below).
 - **Bootstrap or rank-based tests.**
 
 For those, [evalstats](https://github.com/ianarawjo/evalstats) and

@@ -24,7 +24,8 @@ PRs that add a function to only one binding will not be merged.
 
 The same rule covers the CLI: `js/cli.mjs` and `python/src/eval_kit/cli.py`
 must print identical text, errors, and exit codes, and `--json` output that differs only in
-the last digits of computed floats (held to 1e-9).
+the last digits of computed floats, which the tests hold to 1e-9 (relative or absolute) on
+scores of everyday size. The README's Command line section lists the known exceptions.
 `tests/cross-validation/test_verdict_and_cli.py` checks them.
 
 Every eval case has an `answer-key.json`: the data in its prompt and the answer the
@@ -83,7 +84,7 @@ cd python
 pytest ../tests/skill/ -v
 ```
 
-All four suites, plus the lint and typecheck below, must pass before submitting a PR.
+All four suites, plus the lint and typecheck below, must pass before submitting a PR. With [just](https://just.systems), `just check` runs them all.
 
 ## Code style
 

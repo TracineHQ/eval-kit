@@ -1,5 +1,5 @@
 ---
-description: Eval scores, but one run and no comparison between conditions. A near miss: the skill must not load.
+description: 'Eval scores, but one run and no comparison between conditions. A near miss: the skill must not load.'
 max_turns: 5
 allowed_tools: [Read, Glob, Grep, Skill]
 ---

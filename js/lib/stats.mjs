@@ -120,7 +120,7 @@ function regIncompleteBeta(a, b, x, y = 1 - x) {
  * Welch's fractional df. Computed from the regularized incomplete beta
  * function; cross-validation holds it to scipy.stats.t.sf within 1e-9
  * relative through df = 1e7 (tail p-values keep their digits) and 1e-9
- * absolute beyond. df = Infinity gives the normal limit; df <= 0 gives NaN.
+ * absolute through df = 1e8. df = Infinity gives the normal limit; df <= 0 gives NaN.
  *
  * @param {number} absT - Absolute value of the t-statistic
  * @param {number} df - Degrees of freedom
@@ -142,8 +142,11 @@ export const approxPValue = pValue;
 
 /**
  * t-critical value for a 95% CI (two-tailed, alpha=0.05), for any df > 0.
- * Inverts pValue by bisection; matches scipy.stats.t.ppf(0.975, df) within
- * 1e-9. Returns 0 for df <= 0 and NaN for NaN df.
+ * Up to df 1e5 it inverts pValue by bisection. Past that, pValue loses about
+ * df * eps to rounding, so it sums the asymptotic expansion of the t quantile
+ * in powers of 1/df (Abramowitz & Stegun 26.7.5) through the 1/df^4 term; the
+ * next term is below 1e-25 there. Matches scipy.stats.t.ppf(0.975, df) within
+ * 1e-9, and within 1e-15 past df 1e5. Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom
  * @returns {number} t-critical value
@@ -152,6 +155,15 @@ export function tCritical(df) {
   if (Number.isNaN(df)) return NaN;
   if (df === Infinity) return Z_95;
   if (df <= 0) return 0;
+  if (df > 1e5) {
+    const z = Z_95;
+    const z2 = z * z;
+    const g1 = ((z2 + 1) * z) / 4;
+    const g2 = (((5 * z2 + 16) * z2 + 3) * z) / 96;
+    const g3 = ((((3 * z2 + 19) * z2 + 17) * z2 - 15) * z) / 384;
+    const g4 = (((((79 * z2 + 776) * z2 + 1482) * z2 - 1920) * z2 - 945) * z) / 92160;
+    return z + (g1 + (g2 + (g3 + g4 / df) / df) / df) / df;
+  }
   let lo = 0;
   let hi = 1;
   while (pValue(hi, df) > 0.05) hi *= 2;
@@ -199,16 +211,26 @@ function gammaQ(a, x) {
 }
 
 // P(Z > x) for a standard normal, via erfc(x / sqrt 2) = Q(1/2, x^2 / 2).
+// Past |x| = 40 the tail is below the smallest double; return it before
+// squaring, so a huge or infinite x does not overflow to NaN.
 function normalUpperTail(x) {
+  if (x > 40) return 0;
+  if (x < -40) return 1;
   const q = 0.5 * gammaQ(0.5, (x * x) / 2);
   return x >= 0 ? q : 1 - q;
 }
 
 // Noncentral t CDF, P(T <= t), after Lenth (1989), Applied Statistics AS 243.
 // Poisson weights are carried in log space so large noncentrality does not
-// underflow. Absolute error against scipy is ~1e-12 for |nc| <= 30; used for
-// power only. Past |nc| ~ 38 the recurrences lose everything, so switch to the
-// normal approximation (Abramowitz & Stegun 26.7.10), where power is ~1 anyway.
+// underflow. Used for power only, at t = +-tCritical(df), where its absolute
+// error against scipy.stats.nct is under 1e-12 for |nc| <= 37 and df up to
+// 1e9. Off that t, at large df, both drift: scipy by up to about 4e-9 near
+// t = 3, and this code by up to about 3e-11 at df 1e9 just past t = sqrt(10),
+// where x * b passes 5 and regIncompleteBeta takes over, falling to about
+// 2e-12 by t = 3.5, whatever nc. Do not test it against scipy off the
+// critical value. Past |nc| ~ 38 the recurrences lose everything, so switch
+// to the normal approximation (Abramowitz & Stegun 26.7.10), where power is
+// ~1 anyway.
 function noncentralTCdf(t, df, nc) {
   if (Math.abs(nc) > 37) {
     const z = (t * (1 - 1 / (4 * df)) - nc) / Math.sqrt(1 + (t * t) / (2 * df));
@@ -227,10 +249,14 @@ function noncentralTCdf(t, df, nc) {
     let pSum = Math.exp(logP);
     let a = 0.5;
     const b = 0.5 * df;
-    const rxb = Math.pow(1 - x, b);
+    // (1 - x)^b in log space: Math.pow rounds 1 - x first, an error b times larger.
+    const rxb = Math.exp(b * Math.log1p(-x));
     const logB = logBeta(0.5, b);
-    let xOdd = regIncompleteBeta(a, b, x);
     let gOdd = 2 * rxb * Math.exp(a * Math.log(x) - logB);
+    // I_x(1/2, b). At large b, regIncompleteBeta switches to the symmetric
+    // fraction from x ~ 1.5 / b, which drifts by up to 2e-9 at df 1e8. The
+    // direct fraction holds 1e-14 out to x * b = 5, and gOdd is its front factor.
+    let xOdd = b > 1e4 && x * b < 5 ? gOdd * betaContinuedFraction(a, b, x) : regIncompleteBeta(a, b, x);
     let xEven = 1 - rxb;
     let gEven = b * x * rxb;
     cdf = pSum * xOdd + sign * Math.exp(logQ) * xEven;
@@ -305,15 +331,26 @@ function smallestN(guess, test) {
  * Uses Bessel's correction (n-1) for sample variance.
  * At n = 1, std, se and ciMargin are 0 by construction (no spread estimate),
  * not a claim of precision; the t-tests refuse n < 2 for this reason.
- * Returns null for empty input.
+ * Returns null for empty input, or when a value is NaN or infinite.
  *
  * @param {number[]} values - Array of numeric observations
  * @returns {{ n, mean, std, cv, min, max, range, se, ciLo, ciHi, ciMargin } | null}
  */
 export function stats(values) {
   const n = values.length;
-  if (n === 0) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / n;
+  if (n === 0 || !values.every(Number.isFinite)) return null;
+  // Sum deviations from the first value: a constant array's mean is then that
+  // value exactly, whatever n. A plain sum / n drifts by an ulp with n, so two
+  // arms at the same 0.1 would differ by 1e-17 and read as significant.
+  // Scores more than DBL_MAX apart overflow those deviations; take the plain
+  // mean there, and deviations from it.
+  let v0 = values[0];
+  let offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  if (!Number.isFinite(v0 + offset)) {
+    v0 = 0;
+    offset = values.reduce((s, v) => s + v, 0) / n;
+  }
+  const mean = v0 + offset;
   let min = values[0], max = values[0];
   for (let i = 1; i < n; i++) {
     if (values[i] < min) min = values[i];
@@ -322,7 +359,7 @@ export function stats(values) {
   // Identical values have zero spread, up to floating-point dust (0.1 + 0.2
   // vs 0.3); don't let rounding say otherwise.
   const flat = max - min <= 8 * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max));
-  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1) : 0;
+  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - v0 - offset) ** 2, 0) / (n - 1) : 0;
   const std = Math.sqrt(variance);
   const cv = mean !== 0 ? (std / Math.abs(mean)) * 100 : 0;
   const se = n > 1 ? std / Math.sqrt(n) : 0;
@@ -352,7 +389,8 @@ export function stats(values) {
  *
  * @param {number[]} a - Baseline scores (the reference group)
  * @param {number[]} b - Variant scores (the thing you're testing)
- * @returns {{ t, df, p, diff, se, glassD, baselineStd } | null}
+ * @returns {{ t, df, p, diff, se, glassD, baselineStd } | null} null when
+ *   either arm holds fewer than 2 scores, or a score is NaN or infinite
  */
 export function welchTTest(a, b) {
   const sA = stats(a);
@@ -376,7 +414,7 @@ export function welchTTest(a, b) {
 
   if (se === 0) {
     return {
-      t: diff === 0 ? 0 : Infinity,
+      t: diff === 0 ? 0 : Math.sign(diff) * Infinity,
       df: sA.n + sB.n - 2, // nominal; Welch df is undefined at zero variance
       p: diff === 0 ? 1 : 0,
       diff,
@@ -420,20 +458,25 @@ export function welchTTest(a, b) {
  * @param {number[]} a - Baseline scores, one per item
  * @param {number[]} b - Variant scores for the same items, same order
  * @returns {{ t, df, p, diff, se, dz, sdDiff, n } | null} null when the
- *   arrays differ in length or hold fewer than 2 items
+ *   arrays differ in length, hold fewer than 2 items, or a score is NaN or
+ *   infinite
  */
 export function pairedTTest(a, b) {
   if (a.length !== b.length || a.length < 2) return null;
   const d = stats(a.map((v, i) => v - b[i]));
+  if (!d) return null;
   const diff = d.mean;
   const df = d.n - 1;
 
   // Every item moved by the same amount, up to floating-point rounding in a - b.
+  // stats() can also flatten the differences on its own: its rounding scale is
+  // the largest difference, up to twice the largest score when the arms have
+  // opposite signs, and a spread near 1e-170 squares to 0.
   let scale = 0;
   for (let i = 0; i < a.length; i++) scale = Math.max(scale, Math.abs(a[i]), Math.abs(b[i]));
-  if (d.range <= 8 * Number.EPSILON * scale) {
+  if (d.std === 0 || d.range <= 8 * Number.EPSILON * scale) {
     return {
-      t: diff === 0 ? 0 : Infinity,
+      t: diff === 0 ? 0 : Math.sign(diff) * Infinity,
       df,
       p: diff === 0 ? 1 : 0,
       diff,
@@ -482,7 +525,8 @@ export function requiredN(std, delta) {
   const d = Math.abs(delta);
   // Ratios, not squares, so tiny or huge inputs overflow to Infinity cleanly.
   const guess = Math.ceil(2 * (Z_95 + Z_POWER_80) ** 2 * (std / d) * (std / d));
-  return smallestN(guess, (n) => tTestPower(2 * n - 2, d / (std * Math.sqrt(2 / n))) >= TARGET_POWER);
+  // d / std first: a tiny std times sqrt(2 / n) would underflow to 0.
+  return smallestN(guess, (n) => tTestPower(2 * n - 2, (d / std) * Math.sqrt(n / 2)) >= TARGET_POWER);
 }
 
 /**
@@ -503,7 +547,7 @@ export function requiredNPaired(sdDiff, delta) {
   if (sdDiff === 0) return 2;
   const d = Math.abs(delta);
   const guess = Math.ceil((Z_95 + Z_POWER_80) ** 2 * (sdDiff / d) * (sdDiff / d));
-  return smallestN(guess, (n) => tTestPower(n - 1, d / (sdDiff / Math.sqrt(n))) >= TARGET_POWER);
+  return smallestN(guess, (n) => tTestPower(n - 1, (d / sdDiff) * Math.sqrt(n)) >= TARGET_POWER);
 }
 
 // Smallest n (runs per arm, or items) at which the 95% CI half-width, at the
@@ -554,7 +598,8 @@ function resolvingN(se1, dfOf, target) {
  * pairedTTest keep their 99 / 0 sentinels.
  *
  * Returns null for invalid input: fewer than 2 values per arm, mismatched
- * lengths when paired, or a target that is not a positive number.
+ * lengths when paired, a score that is NaN or infinite, a target that is not
+ * a positive number, or a lowerIsBetter that is not true or false.
  *
  * @param {number[]} baseline
  * @param {number[]} variant
@@ -564,6 +609,9 @@ function resolvingN(se1, dfOf, target) {
  */
 export function verdict(baseline, variant, { target, paired = false, lowerIsBetter = false } = {}) {
   if (!(target > 0) || !Number.isFinite(target)) return null;
+  // Any other value would read as "not equal" in the direction rule below and
+  // call every significant result improved, regressions included.
+  if (typeof lowerIsBetter !== 'boolean') return null;
   const r = paired ? pairedTTest(baseline, variant) : welchTTest(baseline, variant);
   if (!r) return null;
 

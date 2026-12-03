@@ -34,6 +34,8 @@ from typing import Any
 
 import pytest
 
+from eval_kit.stats import paired_t_test
+
 REPO = Path(__file__).resolve().parents[2]
 EVALS = REPO / "evals"
 JS_CLI = REPO / "js" / "cli.mjs"
@@ -67,6 +69,46 @@ def yaml_scalar(raw: str) -> str:
     if raw.startswith('"') and raw.endswith('"'):
         return json.loads(raw)
     return raw
+
+
+# Characters that cannot start a YAML plain scalar. - ? : can, when a non-space follows.
+YAML_INDICATORS = set("[]{},#&*!|>'\"%@`")
+
+
+def yaml_value(raw: str, where: str) -> Any:
+    """A frontmatter value read by the YAML 1.2 rules for the forms this repo
+    writes: a quoted or plain scalar, or a flow sequence of plain scalars.
+    Anything a YAML parser would refuse, or read as something else, fails."""
+    if raw.startswith("'"):
+        assert re.fullmatch(r"'(?:[^']|'')*'", raw), f"{where}: unclosed single-quoted value"
+        return yaml_scalar(raw)
+    if raw.startswith('"'):
+        try:
+            return json.loads(raw)  # a JSON string is a YAML double-quoted scalar
+        except ValueError:
+            raise AssertionError(f"{where}: bad double-quoted value") from None
+    if raw.startswith("["):
+        assert raw.endswith("]") and not set(raw[1:-1]) & set("[]{}"), f"{where}: bad flow sequence"
+        return [yaml_value(item.strip(), where) for item in raw[1:-1].split(",")]
+    assert raw, f"{where}: empty value"
+    assert raw[0] not in YAML_INDICATORS and not re.match(r"[-?:](\s|$)", raw), f"{where}: quote this value"
+    assert ": " not in raw and not raw.endswith(":"), f"{where}: ': ' starts a mapping; quote this value"
+    assert " #" not in raw, f"{where}: ' #' starts a comment; quote this value"
+    return raw
+
+
+def yaml_frontmatter(path: Path) -> dict[str, Any]:
+    """The frontmatter of an eval file, parsed as a flat YAML mapping."""
+    match = re.match(r"^---\n(.*?)\n---\n", path.read_text(), re.S)
+    assert match, f"{path} has no frontmatter"
+    fields: dict[str, Any] = {}
+    for line in match.group(1).splitlines():
+        where = f"{path.relative_to(REPO)}: {line}"
+        key = re.match(r"([A-Za-z_][\w-]*):(?: (.*)|$)", line)
+        assert key, f"{where}: not a key: value line"
+        assert key.group(1) not in fields, f"{where}: repeated key"
+        fields[key.group(1)] = yaml_value((key.group(2) or "").strip(), where)
+    return fields
 
 
 def js_regex(pattern: str, text: str, flags: str = "") -> bool:
@@ -127,6 +169,15 @@ def test_case_files_follow_the_eval_reference(case):
     assert found, "a case needs at least one grader"
     for name, (meta, _) in found.items():
         assert meta.get("type") in GRADER_TYPES, f"{name}: bad type {meta.get('type')}"
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_frontmatter_parses_as_yaml(case):
+    """claude plugin eval reads frontmatter with a YAML parser, and one case file
+    it cannot load fails the whole run. split_frontmatter splits on the first
+    colon, so it cannot see an unquoted ': ' later in a value."""
+    for path in [EVALS / case / "prompt.md", *sorted((EVALS / case / "graders").glob("*.md"))]:
+        yaml_frontmatter(path)
 
 
 # Grader keys this suite uses, per type. claude plugin validate does not check
@@ -362,6 +413,26 @@ def test_regex_graders_on_paraphrases(case):
             assert not grader_matches(meta, text), f"{name} accepts a wrong answer: {text!r}"
 
 
+def test_below_target_grader_accepts_the_skill_report_template():
+    """SKILL.md's report block opens with the verdict at the target. Filled in
+    for this case it must pass the grader, so the template and the grader
+    cannot drift apart."""
+    _, body = split_frontmatter(SKILL)
+    template = re.search(r"^ {4}(<VERDICT> at a .*)$", body, re.M).group(1)
+    key = answer_key("real-shift-below-target")
+    filled = {
+        "<VERDICT>": key["expect"]["verdict"].replace("_", " ").upper(),
+        "<target>": str(key["target"]),
+        "<unit>": "point",
+        "<higher or lower>": "higher",
+        "<set before the run, or say when it was set>": "set before the run",
+    }
+    for slot, value in filled.items():
+        template = template.replace(slot, value)
+    assert "<" not in template, template
+    assert grader_matches(regex_graders("real-shift-below-target")["below-target"], template), template
+
+
 @pytest.mark.parametrize("case", [c for c in CASES if c not in NEGATIVE])
 def test_regex_graders_do_not_match_the_prompt(case):
     """A reply that only restates the prompt must not pass."""
@@ -464,9 +535,9 @@ def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
     computed by hand or in ad hoc code. The pass-fail case grades exactly that,
     and its FAIL clause names the same routes to a p. Item count is no guide:
     when few items flip, the paired t-test is anti-conservative even at 300
-    items. This CLI version still reads 0/1 scores and prints that p, so
-    SKILL.md must say to check the scores and not run `compare` or a `power`
-    pilot on them."""
+    items. The CLI refuses 0/1 scores (exit 2) rather than print that p, and
+    SKILL.md says to check the scores and not run `compare` or a `power` pilot
+    on them."""
     _, body = split_frontmatter(SKILL)
     hand_off = " ".join(next(p for p in body.split("\n\n") if p.startswith("Out of scope:")).split())
     for phrase in (
@@ -482,7 +553,8 @@ def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
     for route in ("p-value", "by hand", "ad hoc code", "t-test"):
         assert route in fail_line, f"pass-fail FAIL clause misses {route!r}"
     # 300 items, 4 flip from fail to pass and none the other way. McNemar's exact
-    # two-sided p is 2 * 0.5**4 = 0.125; the paired t-test the CLI runs says under 0.05.
+    # two-sided p is 2 * 0.5**4 = 0.125; the paired t-test says 0.045. Both CLIs
+    # refuse the data with the same message instead of running that t-test.
     items = {f"c{i}": int(i % 4 != 0) for i in range(300)}
     key = {
         "command": "compare",
@@ -490,9 +562,18 @@ def test_pass_fail_hand_off_agrees_with_its_case(tmp_path):
         "baseline": items,
         "variant": {**items, **dict.fromkeys(("c0", "c4", "c8", "c12"), 1)},
     }
-    result = json.loads(js_cli(key, tmp_path, "--json").stdout)
-    assert result["design"] == "paired"
-    assert result["p"] < 0.05 < 2 * 0.5**4
+    flips = Counter((items[i], key["variant"][i]) for i in items if items[i] != key["variant"][i])
+    assert flips == {(0, 1): 4}
+    mcnemar = 2 * 0.5 ** flips.total()
+    assert mcnemar == 0.125
+    t_test = paired_t_test(list(items.values()), list(key["variant"].values()))
+    assert t_test is not None and round(t_test.p, 3) == 0.045 < 0.05 < mcnemar
+    clis = (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"])
+    refusals = [run_cli(cli, key, tmp_path, "--json") for cli in clis]
+    for refusal in refusals:
+        assert (refusal.returncode, refusal.stdout) == (2, ""), refusal.stdout
+        assert "every score in both arms is 0 or 1 (pass/fail)" in refusal.stderr, refusal.stderr
+    assert refusals[0].stderr == refusals[1].stderr
 
 
 def test_skill_names_only_exported_functions():
@@ -551,7 +632,9 @@ def test_every_version_string_agrees():
         "package.json": json.loads((REPO / "js" / "package.json").read_text())["version"],
         "pyproject.toml": re.search(r'^version = "(.+)"', (REPO / "python" / "pyproject.toml").read_text(), re.M)[1],
         "uv.lock": re.search(
-            r'^\[\[package\]\]\nname = "eval-kit"\nversion = "(.+)"', (REPO / "python" / "uv.lock").read_text(), re.M
+            r'^\[\[package\]\]\nname = "tracine-eval-kit"\nversion = "(.+)"',
+            (REPO / "python" / "uv.lock").read_text(),
+            re.M,
         )[1],
         "__init__.py": re.search(
             r'__version__ = "(.+)"', (REPO / "python" / "src" / "eval_kit" / "__init__.py").read_text()

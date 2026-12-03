@@ -70,9 +70,20 @@ def _decode(obj: Any) -> Any:
     return obj
 
 
+def _encode(obj: Any) -> Any:
+    """The bridge's sentinel encoding, for non-finite arguments."""
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return "__nan__" if math.isnan(obj) else ("__inf__" if obj > 0 else "__neginf__")
+    if isinstance(obj, dict):
+        return {k: _encode(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_encode(v) for v in obj]
+    return obj
+
+
 def run_js(fn: str, *args: Any) -> Any:
     """Invoke the JS bridge and return the decoded result."""
-    payload = json.dumps({"fn": fn, "args": list(args)})
+    payload = json.dumps({"fn": fn, "args": _encode(list(args))})
     proc = subprocess.run(
         ["node", str(BRIDGE)],
         input=payload,
@@ -118,10 +129,68 @@ def test_descriptive_stats_parity(values):
     assert js["ciHi"] == pytest.approx(py.ci_hi, abs=EXACT)
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        [0.1, 0.9],
+        [1, 2, 3, 4, 5],
+        [-10, -12, -8, -11, -9],
+        [82, 85, 79, 88, 81, 84, 86, 80, 83, 87],
+        [100, 0, 100, 0, 100, 0],
+    ],
+)
+def test_descriptive_stats_ci_matches_scipy(values):
+    """The parity test above passes if both bindings take the same wrong
+    quantile, z for t say. This one holds each CI to scipy's."""
+    ci = sp.ttest_1samp(values, 0).confidence_interval(0.95)
+    js = run_js("stats", values)
+    py = descriptive_stats(values)
+    assert (js["ciLo"], js["ciHi"]) == pytest.approx((ci.low, ci.high), abs=EXACT)
+    assert (py.ci_lo, py.ci_hi) == pytest.approx((ci.low, ci.high), abs=EXACT)
+
+
 def test_descriptive_stats_empty_returns_null():
     """Empty input must produce null/None in both bindings."""
     assert run_js("stats", []) is None
     assert descriptive_stats([]) is None
+
+
+NON_FINITE = [math.nan, math.inf, -math.inf]
+
+
+@pytest.mark.parametrize("bad", NON_FINITE, ids=["nan", "inf", "-inf"])
+def test_non_finite_scores_are_null_in_both(bad):
+    """A NaN or infinite score has no mean or spread to test. Both bindings
+    return null/None from every function that takes scores, instead of NaN
+    fields (JS) or a ZeroDivisionError (Python)."""
+    assert run_js("stats", [1, 2, bad, 4]) is None
+    assert descriptive_stats([1, 2, bad, 4]) is None
+    assert run_js("welchTTest", [1, bad, 3], [0.5, 0.7]) is None
+    assert welch_t_test([1, bad, 3], [0.5, 0.7]) is None
+    assert run_js("welchTTest", [1, 2, 3], [1, bad]) is None
+    assert welch_t_test([1, 2, 3], [1, bad]) is None
+    assert run_js("pairedTTest", [1, 2, 3], [1, bad, 3]) is None
+    assert paired_t_test([1, 2, 3], [1, bad, 3]) is None
+
+
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+def test_scores_more_than_dbl_max_apart_take_the_plain_mean_in_both():
+    """Finite scores more than DBL_MAX apart overflow the deviations from the
+    first score. Both bindings fall back to the plain mean, as 0.2.0 took it,
+    instead of a mean of -inf and, from Python's Welch, a ZeroDivisionError
+    that depended on the argument order."""
+    a, b = [1.5e308, -1.5e308, 1e308], [1.0, 2.0, 3.0]
+    js_stats, py_stats = run_js("stats", a), descriptive_stats(a)
+    assert py_stats is not None
+    assert js_stats["mean"] == py_stats.mean == 1e308 / 3
+    assert js_stats["std"] == py_stats.std == math.inf
+    for x, y in [(a, b), (b, a)]:
+        js, py = run_js("welchTTest", x, y), welch_t_test(x, y)
+        assert py is not None
+        assert js["diff"] == py.diff and math.isfinite(py.diff)
+        assert js["glassD"] == py.glass_d
+        assert math.isnan(js["t"]) and math.isnan(py.t)
+        assert math.isnan(js["p"]) and math.isnan(py.p)
 
 
 # ---------------------------------------------------------------------------
@@ -201,6 +270,30 @@ def test_welch_identical_distributions_parity():
     assert py.p == 1
 
 
+@pytest.mark.parametrize(
+    "value,n_a,n_b", [(0.1, 10, 3), (0.95, 10, 7), (0.9, 10, 3), (0.1, 2, 8), (1e-12, 17, 50), (85.3, 30, 7)]
+)
+def test_welch_same_constant_decimal_in_both_arms_is_no_difference(value, n_a, n_b):
+    """Two arms holding the same constant decimal score have no difference:
+    t 0, p 1, glassD 0, diff 0, in both bindings. A sum / n mean drifts by an
+    ulp with n, which made these t Infinity, p 0 and glassD 99, and split the
+    bindings when only one drifted."""
+    js = run_js("welchTTest", [value] * n_a, [value] * n_b)
+    py = welch_t_test([value] * n_a, [value] * n_b)
+    assert (js["t"], js["p"], js["glassD"], js["diff"]) == (0, 1, 0, 0)
+    assert (py.t, py.p, py.glass_d, py.diff) == (0, 1, 0, 0)
+
+
+@pytest.mark.parametrize("fn", ["welchTTest", "pairedTTest"])
+def test_zero_spread_t_takes_the_sign_of_diff_in_both(fn):
+    """With no spread, t is infinite with the sign of diff, as scipy's is.
+    It was +Infinity even when the baseline was lower."""
+    base, var = ([50, 50, 50], [60, 60, 60]) if fn == "welchTTest" else ([4, 5, 6], [5, 6, 7])
+    py_fn = welch_t_test if fn == "welchTTest" else paired_t_test
+    assert run_js(fn, base, var)["t"] == py_fn(base, var).t == -math.inf
+    assert run_js(fn, var, base)["t"] == py_fn(var, base).t == math.inf
+
+
 def test_welch_returns_null_for_undersized_groups():
     """Both bindings return null/None when either group has fewer than 2."""
     assert run_js("welchTTest", [1], [1, 2, 3]) is None
@@ -231,6 +324,20 @@ def test_welch_returns_null_for_undersized_groups():
         (16, 0.25, 64299),  # z seed overshoots, so the search steps down
         (0.03, 0.01, None),
         (6.491892124788057, 0.028290668449373238, 826596),  # the bisection raises lo
+        # Millions of runs: JS power drifted by up to 4e-9 near df 1e8, one off.
+        (1, 0.0031293263670743973, 1603006),
+        (1, 0.002406579227202222, 2710419),
+        (1, 0.0006020988607437198, 43301307),
+        (1, 0.0004934995186935081, 64455970),
+        (1, 0.00048578976816799485, 66518108),
+        (1, 0.00043318213387067334, 83655701),
+        (1, 0.0004122125925037545, 92383435),
+        (1, 0.00040778829023173325, 94398939),
+        # Extreme spread-to-target ratios: JS returned Infinity, Python divided by zero.
+        (2e-300, 1e10, 2),
+        (1e-160, 1, 2),
+        (1, 1e200, 2),
+        (5e-324, 5e-324, 17),
     ],
 )
 def test_required_n_parity(std, delta, expected):
@@ -317,6 +424,51 @@ def test_paired_sentinel_survives_floating_point_rounding(baseline, variant):
     assert js["sdDiff"] == py.sd_diff == 0
 
 
+@pytest.mark.parametrize(
+    "baseline,variant",
+    [
+        ([1, 1.0000000000000022], [-1, -1]),
+        ([0.5, 0.5000000000000011], [-0.5, -0.5]),
+        ([60, 60.000000000000085, 60.00000000000017], [-40, -40, -40]),
+        ([0.3, 0.3, 0.3000000000000005], [-0.3, -0.3, -0.3]),
+        ([0, 1e-170], [0, 0]),
+        ([0, 0, 0, 0], [1e-170, 2e-170, 1e-170, 3e-170]),
+    ],
+)
+def test_paired_spread_that_rounds_to_zero_is_the_sentinel_in_both(baseline, variant):
+    """Differences whose spread stats() rounds to 0 without the paired flat
+    check seeing it: arms on opposite sides of 0 (the differences reach twice
+    the scores) or differences near 1e-170. Python raised ZeroDivisionError and
+    JS gave dz Infinity; both must return the sentinel."""
+    js = run_js("pairedTTest", baseline, variant)
+    py = paired_t_test(baseline, variant)
+    assert js["dz"] == py.dz == 99
+    assert js["sdDiff"] == py.sd_diff == 0
+    assert js["se"] == py.se == 0
+
+
+@pytest.mark.parametrize("ulps,flat", [(6, True), (9, False)])
+def test_paired_flat_check_ends_at_8_ulps_of_the_largest_score(ulps, flat):
+    """At a power of 2 the paired flat check's edge is exactly 8 ulps: four
+    items whose differences span 6 ulps of 64 are no spread, 9 ulps a real one.
+    The other paired sentinel tests sit far from the edge on either side."""
+    ulp = math.ulp(64)
+    baseline = [64.0] * 4
+    variant = [64 + i * (ulps // 3) * ulp for i in range(4)]
+    js = run_js("pairedTTest", baseline, variant)
+    py = paired_t_test(baseline, variant)
+    if flat:
+        assert js["dz"] == py.dz == 99
+        assert js["sdDiff"] == py.sd_diff == 0
+    else:
+        # Differences 0, 3, 6 and 9 ulps: sample std sqrt(15) ulps.
+        assert js["sdDiff"] == pytest.approx(math.sqrt(15) * ulp, rel=1e-12)
+        assert py.sd_diff == pytest.approx(math.sqrt(15) * ulp, rel=1e-12)
+        t = sp.ttest_rel(baseline, variant).statistic
+        assert js["t"] == pytest.approx(t, rel=1e-9)
+        assert py.t == pytest.approx(t, rel=1e-9)
+
+
 def test_tiny_but_real_spread_is_not_flattened():
     """The zero-spread tolerance is floating-point dust (8 ulps of scale),
     not a loose threshold that would swallow a real 1e-7 difference."""
@@ -359,6 +511,12 @@ def test_paired_returns_null_for_mismatched_or_undersized_input():
         (0, 5, 2),
         (8, -5, 23),
         (10, 0.3, None),
+        (5e-324, 5e-324, 10),
+        (1e-320, 1, 2),
+        # Millions of items: JS was one off.
+        (1, 0.0008603777463324598, 10602991),
+        (6.2405075662553875, 0.007377923430113166, 5615370),
+        (1, 0.00028149365199168943, 99053405),
     ],
 )
 def test_required_n_paired_parity(sd_diff, delta, expected):
@@ -367,6 +525,17 @@ def test_required_n_paired_parity(sd_diff, delta, expected):
     assert js == py, f"JS={js} Python={py}"
     if expected is not None:
         assert py == expected
+
+
+@pytest.mark.parametrize("delta", [11.75, 12, 12.08])
+def test_required_n_paired_takes_the_exact_noncentral_t_at_df_1(delta):
+    """Both bindings switch to a normal shortcut past |nc| 37. At two items
+    (df 1, nc up to 17.08) scipy's power just clears 0.80, so 2 is the answer;
+    the shortcut is far off at df 1 and, switched on below nc 17.08, gives 3."""
+    nc = delta * math.sqrt(2)
+    tc = sp.t.ppf(0.975, 1)
+    assert sp.nct.sf(tc, 1, nc) + sp.nct.sf(tc, 1, -nc) >= 0.80
+    assert run_js("requiredNPaired", 1, delta) == required_n_paired(1, delta) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -387,6 +556,16 @@ def test_p_value_parity_across_t_grid(df):
         scipy_exact = 2.0 * sp.t.sf(abs_t, df)
         assert p_value(abs_t, df) == pytest.approx(scipy_exact, rel=EXACT, abs=0)
         assert run_js("pValue", abs_t, df) == pytest.approx(scipy_exact, rel=EXACT, abs=0), f"t={abs_t} df={df}"
+
+
+@pytest.mark.parametrize("df", [1, 2.7, 30, 1e4])
+def test_p_value_ignores_the_sign_of_t_in_both(df):
+    """The two-tailed p-value of -t is that of t. Python used to return a
+    value above 1 for a negative t."""
+    for abs_t in P_VALUE_TS:
+        expected = p_value(abs_t, df)
+        assert p_value(-abs_t, df) == expected
+        assert run_js("pValue", -abs_t, df) == pytest.approx(expected, rel=EXACT, abs=0)
 
 
 @pytest.mark.parametrize("df", [3e7, 1e8])
@@ -442,6 +621,14 @@ def test_t_critical_parity(df):
     scipy_exact = sp.t.ppf(0.975, df)
     assert t_critical(df) == pytest.approx(scipy_exact, abs=EXACT)
     assert run_js("tCritical", df) == pytest.approx(scipy_exact, abs=EXACT)
+
+
+@pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
+def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
+    """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
+    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 1e-5
+    at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
+    assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 
 def test_t_critical_nonpositive_df_returns_zero():
