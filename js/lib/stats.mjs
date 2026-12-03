@@ -344,9 +344,9 @@ function smallestN(guess, test) {
  * exactly with a two-sum, and the sum is rounded once, half to even.
  *
  * NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
- * Where a partial sum passes DBL_MAX (fsum raises there too), it halves every
- * value and doubles the sum back: the sum, or the infinity it rounds to. A
- * value under 2^-1021 can lose its last bit to that halving.
+ * Where a partial sum passes DBL_MAX (fsum raises there too), it sums the
+ * values again as whole BigInt counts of 2^-1074 and rounds once: the sum, or
+ * the infinity it rounds to.
  *
  * @param {number[]} values
  * @returns {number} The correctly rounded sum; 0 for an empty array
@@ -374,7 +374,7 @@ export function exactSum(values) {
     if (Number.isFinite(x)) {
       partials.push(x);
     } else if (Number.isFinite(value)) {
-      return 2 * exactSum(values.map((v) => v / 2));
+      return overflowedSum(values);
     } else {
       special += value;
       partials.length = 0;
@@ -400,6 +400,44 @@ export function exactSum(values) {
     if (y === x - hi) hi = x;
   }
   return hi;
+}
+
+// A finite double times 2^1074, as a BigInt: every finite double is a whole
+// multiple of 2^-1074, the smallest subnormal.
+const F64 = new Float64Array(1);
+const U64 = new BigUint64Array(F64.buffer);
+function unitsOf(x) {
+  F64[0] = x;
+  const bits = U64[0];
+  const exponent = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & 0xfffffffffffffn;
+  const units = exponent === 0 ? fraction : (fraction | (1n << 52n)) << BigInt(exponent - 1);
+  return bits >> 63n ? -units : units;
+}
+
+// exactSum where a partial sum passes DBL_MAX: the values summed exactly as
+// counts of 2^-1074, then rounded once, half to even, as math.fsum would.
+function overflowedSum(values) {
+  let special = 0; // NaNs and infinities, added as IEEE adds them
+  let units = 0n;
+  for (const v of values) {
+    if (Number.isFinite(v)) units += unitsOf(v);
+    else special += v;
+  }
+  if (special !== 0) return special;
+  const negative = units < 0n;
+  let m = negative ? -units : units;
+  const shift = Math.max(0, m.toString(2).length - 53);
+  if (shift > 0) {
+    const q = m >> BigInt(shift);
+    const rest = m - (q << BigInt(shift));
+    const half = 1n << BigInt(shift - 1);
+    m = rest > half || (rest === half && (q & 1n) === 1n) ? q + 1n : q;
+  }
+  // m now fits in 53 bits (or is 2^53), so the product is exact, or is the
+  // infinity the sum rounds to.
+  const x = Number(m) * 2 ** (shift - 1074);
+  return negative ? -x : x;
 }
 
 /**

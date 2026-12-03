@@ -29,6 +29,7 @@ import math
 import random
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -217,6 +218,12 @@ HARD_SUMS = [
     [BIG, BIG, -BIG],
     [1e308, 1e308],
     [-1e308, -1e308],
+    [1e308, 1e308, -1e308, -1e308, 5e-324],
+    [-1e308, -1e308, 1e308, 1e308, -5e-324],
+    [BIG, 2.0**970],
+    [BIG, 2.0**970, -BIG],
+    [1e308, 1e308, -math.inf],
+    [1e308, 1e308, math.nan],
     [5e-324, 5e-324, 5e-324],
     [1, 1e-320, -1],
     [2.2250738585072014e-308, -5e-324],
@@ -259,6 +266,43 @@ def test_exact_sum_matches_math_fsum_on_random_hard_sums():
         got = list(pool.map(lambda v: run_js("exactSum", v), cases))
     for values, js in zip(cases, got, strict=True):
         assert _same_float(js, math.fsum(values)), values
+
+
+def _rounded_exact_sum(values: list[float]) -> float:
+    total = sum(map(Fraction, values), Fraction(0))
+    try:
+        return float(total)
+    except OverflowError:
+        return math.inf if total > 0 else -math.inf
+
+
+def test_exact_sum_is_correctly_rounded_where_a_partial_sum_overflows():
+    """Regression: where a partial sum passed DBL_MAX, both bindings halved
+    every value and doubled the sum, which lost subnormals:
+    [1e308, 1e308, -1e308, -1e308, 5e-324] summed to 0. Huge terms near
+    DBL_MAX, mostly cancelling, with small and subnormal ones: both bindings
+    give the exact sum rounded once."""
+    rng = random.Random(20261203)
+    cases = []
+    for _ in range(80):
+        big = [rng.choice([-1, 1]) * math.ldexp(rng.randrange(2**52, 2**53), 971) for _ in range(rng.randint(2, 6))]
+        small = [rng.choice([-1, 1]) * math.ldexp(rng.randrange(1, 2**53), rng.randint(-1126, -1000)) for _ in range(5)]
+        values = big + [-v for v in big[: rng.randint(len(big) - 1, len(big))]] + small
+        rng.shuffle(values)
+        cases.append(values)
+    overflowed = 0
+    for values in cases:
+        try:
+            math.fsum(values)
+        except OverflowError:
+            overflowed += 1
+    assert overflowed >= 20, overflowed  # the sweep must reach the fallback
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda v: run_js("exactSum", v), cases))
+    for values, js in zip(cases, got, strict=True):
+        expected = _rounded_exact_sum(values)
+        assert _same_float(exact_sum(values), expected), values
+        assert _same_float(js, expected), values
 
 
 def _large_arm(rng: random.Random, scale: float, n: int) -> list[float]:

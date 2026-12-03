@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from math import ceil, copysign, fsum, inf, isfinite, nan, sqrt
 from typing import Literal
 
@@ -127,14 +128,21 @@ def exact_sum(values: Sequence[float]) -> float:
     4e6 is the last digit the CLI prints.
 
     NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
-    Where a partial sum passes DBL_MAX (fsum raises there too), it halves
-    every value and doubles the sum back: the sum, or the infinity it rounds
-    to. A value under 2^-1021 can lose its last bit to that halving.
+    Where a partial sum passes DBL_MAX (fsum raises there too), it sums the
+    values again as fractions, which is exact, and rounds once: the sum, or
+    the infinity it rounds to.
     """
     try:
         return fsum(values)
     except OverflowError:
-        return 2 * exact_sum([v / 2 for v in values])
+        special = [v for v in values if not isfinite(v)]
+        if special:
+            return float(sum(special))  # as IEEE adds them: NaN, or an infinity
+        total = sum(map(Fraction, values), Fraction(0))
+        try:
+            return float(total)  # int / int, correctly rounded
+        except OverflowError:
+            return inf if total > 0 else -inf
     except ValueError:
         return nan
 
