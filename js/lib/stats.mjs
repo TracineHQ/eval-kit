@@ -476,9 +476,13 @@ export function welchTTest(a, b) {
   const diff = sA.mean - sB.mean;
   // Squared standard errors in units of the larger std, so spreads near
   // 1e-100 or 1e+100 don't underflow or overflow when squared again for df.
+  // Squares multiply, as in Python, whose ** 2 goes through C pow and can
+  // round differently.
   const scale = Math.max(sA.std, sB.std);
-  const uA = scale > 0 ? (sA.std / scale) ** 2 / sA.n : 0;
-  const uB = scale > 0 ? (sB.std / scale) ** 2 / sB.n : 0;
+  const rA = scale > 0 ? sA.std / scale : 0;
+  const rB = scale > 0 ? sB.std / scale : 0;
+  const uA = (rA * rA) / sA.n;
+  const uB = (rB * rB) / sB.n;
   const se = scale * Math.sqrt(uA + uB);
 
   // Glass's delta when baseline std is 0: sentinel 99 instead of Infinity.
@@ -502,7 +506,7 @@ export function welchTTest(a, b) {
 
   const t = diff / se;
   // Welch-Satterthwaite degrees of freedom approximation
-  const df = (uA + uB) ** 2 / (uA ** 2 / (sA.n - 1) + uB ** 2 / (sB.n - 1));
+  const df = ((uA + uB) * (uA + uB)) / ((uA * uA) / (sA.n - 1) + (uB * uB) / (sB.n - 1));
 
   const p = pValue(Math.abs(t), df);
 

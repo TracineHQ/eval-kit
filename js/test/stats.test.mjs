@@ -230,6 +230,12 @@ test('welchTTest() pins t, df and p at unequal variances', () => {
   assert.ok(Math.abs(r.p - 0.16515649717911493) < 1e-12);
 });
 
+test('welchTTest() squares by multiplying, as Python does', () => {
+  // Regression: Python squared with ** 2, which goes through C pow, and got
+  // df 3.951127071973703 here; x * x gives the ...704 both bindings now share.
+  assert.equal(welchTTest([88, 55, 82], [65, 63, 30]).df, 3.951127071973704);
+});
+
 // ---------------------------------------------------------------------------
 // requiredN()
 // ---------------------------------------------------------------------------

@@ -251,6 +251,14 @@ def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():
     assert r.p == pytest.approx(0.16515649717911493, abs=1e-12)
 
 
+def test_welch_t_test_squares_by_multiplying_as_js_does():
+    # Regression: ** 2 goes through C pow, which gave df 3.951127071973703
+    # here; x * x gives the ...704 both bindings now share.
+    r = welch_t_test([88, 55, 82], [65, 63, 30])
+    assert r is not None
+    assert r.df == 3.951127071973704
+
+
 # ---------------------------------------------------------------------------
 # required_n()
 # ---------------------------------------------------------------------------

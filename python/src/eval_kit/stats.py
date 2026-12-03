@@ -229,9 +229,12 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
 
     # Squared standard errors in units of the larger std, so spreads near
     # 1e-100 or 1e+100 don't underflow or overflow when squared again for df.
+    # Squares multiply: ** 2 goes through C pow, which can round differently
+    # from JS.
     scale = max(sa.std, sb.std)
-    u_a = (sa.std / scale) ** 2 / sa.n if scale > 0 else 0.0
-    u_b = (sb.std / scale) ** 2 / sb.n if scale > 0 else 0.0
+    r_a = sa.std / scale if scale > 0 else 0.0
+    r_b = sb.std / scale if scale > 0 else 0.0
+    u_a, u_b = r_a * r_a / sa.n, r_b * r_b / sb.n
     se = scale * sqrt(u_a + u_b)
 
     # Zero-variance short circuit. scipy gives t = +-inf with the sign of diff
@@ -252,7 +255,7 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     # scipy.stats.ttest_ind squares variances directly, and near 1e-100 that
     # underflows to a silent df = 1; the cross-validation suite still holds
     # this to ttest_ind on ordinary data.
-    df = (u_a + u_b) ** 2 / (u_a**2 / (sa.n - 1) + u_b**2 / (sb.n - 1))
+    df = (u_a + u_b) * (u_a + u_b) / (u_a * u_a / (sa.n - 1) + u_b * u_b / (sb.n - 1))
     t = diff / se
     p = p_value(abs(t), df)
     return WelchResult(
