@@ -92,7 +92,7 @@ const READ_ERRORS = {
   ENAMETOOLONG: 'File name too long',
 };
 
-// The same for failed writes. Anything else prints its errno name.
+// The same for failed writes, keyed by errno name.
 const WRITE_ERRORS = {
   ENOSPC: 'No space left on device',
   EPIPE: 'Broken pipe',
@@ -102,11 +102,14 @@ const WRITE_ERRORS = {
   EDQUOT: 'Disk quota exceeded',
 };
 
-// libuv has no name for some errnos (EDQUOT) and calls them UNKNOWN; take
-// the platform's name for the number, as Python's errno.errorcode does.
+// Why a write failed: the wording above, found by errno number (libuv calls
+// some errnos, such as EDQUOT, UNKNOWN), or else the bare number. The Python
+// CLI's _write_reason does the same, so both print the same line anywhere.
 const ERRNO = constants.errno;
-const errnoName = (err) =>
-  (err.code === 'UNKNOWN' ? Object.keys(ERRNO).find((name) => ERRNO[name] === -err.errno) : err.code) ?? err.code;
+function writeReason(err) {
+  const name = Object.keys(WRITE_ERRORS).find((key) => ERRNO[key] === -err.errno);
+  return name === undefined ? `errno ${-err.errno}` : WRITE_ERRORS[name];
+}
 
 // stdout did not take all of the output. A gate must not pass on a verdict
 // nobody received, so this exits 2, like any error that leaves no verdict.
@@ -125,10 +128,7 @@ function say(text) {
     try {
       at += writeSync(1, data, at);
     } catch (err) {
-      if (err.code !== 'EAGAIN') {
-        const name = errnoName(err);
-        throw new OutputError(`cannot write stdout: ${WRITE_ERRORS[name] ?? name}`);
-      }
+      if (err.code !== 'EAGAIN') throw new OutputError(`cannot write stdout: ${writeReason(err)}`);
       Atomics.wait(pause, 0, 0, 5);
     }
   }

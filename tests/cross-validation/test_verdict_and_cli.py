@@ -12,6 +12,7 @@ Run (from repo root):
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import math
 import os
@@ -1094,6 +1095,48 @@ def test_cli_exits_2_when_stderr_cannot_be_written(tmp_path: Path, sink: str) ->
             usage = subprocess.run(cmd + ["compare", "--nope"], stdout=subprocess.PIPE, stderr=fd, cwd=REPO, timeout=60)
             both = subprocess.run(cmd + ["--version"], stdout=fd, stderr=fd, cwd=REPO, timeout=60)
         assert (usage.returncode, usage.stdout, both.returncode) == (2, b"", 2), cmd
+
+
+@pytest.mark.parametrize(
+    ("number", "reason"),
+    [(errno.EDQUOT, "Disk quota exceeded"), (errno.EINVAL, f"errno {errno.EINVAL}"), (4242, "errno 4242")],
+    ids=["EDQUOT", "EINVAL", "unnamed"],
+)
+def test_cli_gives_the_same_reason_for_any_errno(tmp_path: Path, number: int, reason: str) -> None:
+    """The reason comes from one table, found by errno number, or is the bare
+    number. libuv calls EDQUOT, and every errno it does not know, UNKNOWN,
+    where Python has a name, so a lookup by name split the two CLIs. The
+    failure is injected into the first write to stdout."""
+    js_wrapper = tmp_path / "fail.mjs"
+    js_wrapper.write_text(
+        "import fs from 'node:fs';\n"
+        "import { syncBuiltinESMExports } from 'node:module';\n"
+        "import { getSystemErrorMap } from 'node:util';\n"
+        f"const errno = -{number};\n"
+        "const code = getSystemErrorMap().get(errno)?.[0] ?? 'UNKNOWN';\n"
+        "fs.writeSync = () => { throw Object.assign(new Error('injected'), { code, errno }); };\n"
+        "syncBuiltinESMExports();\n"
+        f"const {{ main }} = await import({json.dumps(JS_CLI.as_uri())});\n"
+        "process.exitCode = main(process.argv.slice(2));\n"
+    )
+    py_wrapper = tmp_path / "fail.py"
+    py_wrapper.write_text(
+        "import io, os, sys\n"
+        "import eval_kit.cli as cli\n"
+        "class Failing(io.FileIO):\n"
+        "    failed = False\n"
+        "    def write(self, data):\n"
+        "        if not Failing.failed:  # later writes go to /dev/null, where the CLI points fd 1\n"
+        "            Failing.failed = True\n"
+        f"            raise OSError({number}, 'injected')\n"
+        "        return super().write(data)\n"
+        "sys.stdout = io.TextIOWrapper(io.BufferedWriter(Failing(os.dup(1), 'w')))\n"
+        "sys.exit(cli.main(sys.argv[1:]))\n"
+    )
+    expected = (2, "", f"eval-kit: cannot write stdout: {reason}\n")
+    js = _run(["node", str(js_wrapper)], ["--version"], None)
+    py = _run([sys.executable, str(py_wrapper)], ["--version"], None)
+    assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == expected
 
 
 def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str) -> tuple[int, bytes, bytes]:

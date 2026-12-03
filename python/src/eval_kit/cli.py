@@ -127,8 +127,8 @@ MAX_DEPTH = 64
 
 _STDOUT: Any = object()
 
-# OS wording for the failed writes, so both CLIs say the same thing. Anything
-# else prints its errno name.
+# OS wording for the failed writes, keyed by errno name, so both CLIs say the
+# same thing.
 _WRITE_ERRORS = {
     "ENOSPC": "No space left on device",
     "EPIPE": "Broken pipe",
@@ -137,6 +137,16 @@ _WRITE_ERRORS = {
     "EFBIG": "File too large",
     "EDQUOT": "Disk quota exceeded",
 }
+
+
+def _write_reason(err: OSError) -> str:
+    """Why a write failed: the wording in _WRITE_ERRORS, found by errno
+    number, or else the bare number. Same rule as the JS CLI's writeReason,
+    whose libuv has no name for some errnos, so both print the same line."""
+    for name, reason in _WRITE_ERRORS.items():
+        if getattr(errno, name, None) == err.errno:
+            return reason
+    return f"errno {err.errno}"
 
 
 class OutputError(Exception):
@@ -188,8 +198,7 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
         os.dup2(devnull, out.fileno())
         os.close(devnull)
         if stream is _STDOUT:
-            name = errno.errorcode.get(err.errno or 0, str(err.errno))
-            raise OutputError(f"cannot write stdout: {_WRITE_ERRORS.get(name, name)}") from None
+            raise OutputError(f"cannot write stdout: {_write_reason(err)}") from None
 
 
 def _wait_for_room(out: Any) -> None:
