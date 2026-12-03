@@ -24,6 +24,7 @@ import {
   pValue,
   approxPValue,
   tCritical,
+  exactSum,
   verdict,
 } from '../../js/lib/stats.mjs';
 
@@ -36,6 +37,7 @@ const FNS = {
   pValue,
   approxPValue,
   tCritical,
+  exactSum,
   verdict,
 };
 

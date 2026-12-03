@@ -333,6 +333,114 @@ function smallestN(guess, test) {
 }
 
 /**
+ * The sum of values, correctly rounded: the same float as Python's math.fsum,
+ * so both bindings agree. A running sum can differ from it in the last bit,
+ * which at scores near 4e6 is the last digit the CLI prints.
+ *
+ * A port of CPython's math.fsum (math_fsum in Modules/mathmodule.c), which is
+ * Hettinger's msum recipe after Shewchuk, "Adaptive Precision Floating-Point
+ * Arithmetic and Fast Robust Geometric Predicates" (1997). The running sum is
+ * a list of non-overlapping partials, smallest first; each value goes in
+ * exactly with a two-sum, and the sum is rounded once, half to even.
+ *
+ * NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
+ * Where a partial sum passes DBL_MAX (fsum raises there too), it sums the
+ * values again as whole BigInt counts of 2^-1074 and rounds once: the sum, or
+ * the infinity it rounds to.
+ *
+ * @param {number[]} values
+ * @returns {number} The correctly rounded sum; 0 for an empty array
+ */
+export function exactSum(values) {
+  const partials = [];
+  let special = 0; // NaNs and infinities, added as IEEE adds them
+  for (const value of values) {
+    let x = value;
+    let i = 0;
+    for (let j = 0; j < partials.length; j++) {
+      let y = partials[j];
+      if (Math.abs(x) < Math.abs(y)) {
+        const t = x;
+        x = y;
+        y = t;
+      }
+      const hi = x + y;
+      const lo = y - (hi - x);
+      if (lo !== 0) partials[i++] = lo;
+      x = hi;
+    }
+    partials.length = i;
+    if (x === 0) continue;
+    if (Number.isFinite(x)) {
+      partials.push(x);
+    } else if (Number.isFinite(value)) {
+      return overflowedSum(values);
+    } else {
+      special += value;
+      partials.length = 0;
+    }
+  }
+  if (special !== 0) return special;
+  let n = partials.length;
+  if (n === 0) return 0;
+  let hi = partials[--n];
+  let lo = 0;
+  while (n > 0) {
+    const x = hi;
+    const y = partials[--n];
+    hi = x + y;
+    lo = y - (hi - x);
+    if (lo !== 0) break;
+  }
+  // Half-even rounding across partials: [1e-16, 1, 1e16] rounds up to
+  // 1e16 + 2, since the 1e-16 puts the 1 past the halfway point.
+  if (n > 0 && ((lo < 0 && partials[n - 1] < 0) || (lo > 0 && partials[n - 1] > 0))) {
+    const y = lo * 2;
+    const x = hi + y;
+    if (y === x - hi) hi = x;
+  }
+  return hi;
+}
+
+// A finite double times 2^1074, as a BigInt: every finite double is a whole
+// multiple of 2^-1074, the smallest subnormal.
+const F64 = new Float64Array(1);
+const U64 = new BigUint64Array(F64.buffer);
+function unitsOf(x) {
+  F64[0] = x;
+  const bits = U64[0];
+  const exponent = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & 0xfffffffffffffn;
+  const units = exponent === 0 ? fraction : (fraction | (1n << 52n)) << BigInt(exponent - 1);
+  return bits >> 63n ? -units : units;
+}
+
+// exactSum where a partial sum passes DBL_MAX: the values summed exactly as
+// counts of 2^-1074, then rounded once, half to even, as math.fsum would.
+function overflowedSum(values) {
+  let special = 0; // NaNs and infinities, added as IEEE adds them
+  let units = 0n;
+  for (const v of values) {
+    if (Number.isFinite(v)) units += unitsOf(v);
+    else special += v;
+  }
+  if (special !== 0) return special;
+  const negative = units < 0n;
+  let m = negative ? -units : units;
+  const shift = Math.max(0, m.toString(2).length - 53);
+  if (shift > 0) {
+    const q = m >> BigInt(shift);
+    const rest = m - (q << BigInt(shift));
+    const half = 1n << BigInt(shift - 1);
+    m = rest > half || (rest === half && (q & 1n) === 1n) ? q + 1n : q;
+  }
+  // m now fits in 53 bits (or is 2^53), so the product is exact, or is the
+  // infinity the sum rounds to.
+  const x = Number(m) * 2 ** (shift - 1074);
+  return negative ? -x : x;
+}
+
+/**
  * Descriptive statistics with 95% confidence interval.
  * Uses Bessel's correction (n-1) for sample variance.
  * At n = 1, std, se and ciMargin are 0 by construction (no spread estimate),
@@ -348,13 +456,14 @@ export function stats(values) {
   // Sum deviations from the first value: a constant array's mean is then that
   // value exactly, whatever n. A plain sum / n drifts by an ulp with n, so two
   // arms at the same 0.1 would differ by 1e-17 and read as significant.
-  // Scores more than DBL_MAX apart overflow those deviations; take the plain
-  // mean there, and deviations from it.
+  // Scores more than DBL_MAX apart overflow those deviations, and huge ones
+  // their sum; take the mean there as the sum of each score / n, which cannot
+  // overflow, and deviations from it. Every sum is exactSum, as in Python.
   let v0 = values[0];
-  let offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  let offset = exactSum(values.map((v) => v - v0)) / n;
   if (!Number.isFinite(v0 + offset)) {
     v0 = 0;
-    offset = values.reduce((s, v) => s + v, 0) / n;
+    offset = exactSum(values.map((v) => v / n));
   }
   const mean = v0 + offset;
   let min = values[0], max = values[0];
@@ -365,7 +474,8 @@ export function stats(values) {
   // Identical values have zero spread, up to floating-point dust (0.1 + 0.2
   // vs 0.3); don't let rounding say otherwise.
   const flat = max - min <= 8 * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max));
-  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - v0 - offset) ** 2, 0) / (n - 1) : 0;
+  const square = (v) => (v - v0 - offset) * (v - v0 - offset);
+  const variance = n > 1 && !flat ? exactSum(values.map(square)) / (n - 1) : 0;
   const std = Math.sqrt(variance);
   const cv = mean !== 0 ? (std / Math.abs(mean)) * 100 : 0;
   const se = n > 1 ? std / Math.sqrt(n) : 0;
@@ -406,9 +516,13 @@ export function welchTTest(a, b) {
   const diff = sA.mean - sB.mean;
   // Squared standard errors in units of the larger std, so spreads near
   // 1e-100 or 1e+100 don't underflow or overflow when squared again for df.
+  // Squares multiply, as in Python, whose ** 2 goes through C pow and can
+  // round differently.
   const scale = Math.max(sA.std, sB.std);
-  const uA = scale > 0 ? (sA.std / scale) ** 2 / sA.n : 0;
-  const uB = scale > 0 ? (sB.std / scale) ** 2 / sB.n : 0;
+  const rA = scale > 0 ? sA.std / scale : 0;
+  const rB = scale > 0 ? sB.std / scale : 0;
+  const uA = (rA * rA) / sA.n;
+  const uB = (rB * rB) / sB.n;
   const se = scale * Math.sqrt(uA + uB);
 
   // Glass's delta when baseline std is 0: sentinel 99 instead of Infinity.
@@ -432,7 +546,7 @@ export function welchTTest(a, b) {
 
   const t = diff / se;
   // Welch-Satterthwaite degrees of freedom approximation
-  const df = (uA + uB) ** 2 / (uA ** 2 / (sA.n - 1) + uB ** 2 / (sB.n - 1));
+  const df = ((uA + uB) * (uA + uB)) / ((uA * uA) / (sA.n - 1) + (uB * uB) / (sB.n - 1));
 
   const p = pValue(Math.abs(t), df);
 
@@ -556,6 +670,18 @@ export function requiredNPaired(sdDiff, delta) {
   return smallestN(guess, (n) => tTestPower(n - 1, (d / sdDiff) * Math.sqrt(n)) >= TARGET_POWER);
 }
 
+// sqrt((a^2 + b^2) / k) for spreads a, b >= 0, scaled by the larger so tiny
+// or huge spreads neither underflow nor overflow when squared. Not Math.hypot:
+// it and Python's math.hypot can differ in the last bit, where these steps are
+// the same in both bindings. k = 2 is the CLI's pooled std, to the bit.
+function rootSumSquares(a, b, k = 1) {
+  const scale = Math.max(a, b);
+  if (scale === 0 || scale === Infinity) return scale;
+  const x = a / scale;
+  const y = b / scale;
+  return scale * Math.sqrt((x * x + y * y) / k);
+}
+
 // Smallest n (runs per arm, or items) at which the 95% CI half-width, at the
 // spread seen so far, is under half the target. A CI that narrow cannot hold
 // both 0 and a shift of target, so the verdict has to be a call. se1 is the
@@ -641,7 +767,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     // one constant arm r is 0 or Infinity and df is n - 1, as it should be.
     const sdRatio = variantStd / r.baselineStd;
     const ratio = sdRatio * sdRatio;
-    const se1 = Math.hypot(r.baselineStd, variantStd);
+    const se1 = rootSumSquares(r.baselineStd, variantStd);
     needed = resolvingN(se1, (n) => (n - 1) * (1 + 2 / (ratio + 1 / ratio)), target);
   }
 
@@ -679,7 +805,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     nBaseline: baseline.length,
     nVariant: variant.length,
     needed,
-    spread: paired ? r.sdDiff : Math.hypot(r.baselineStd, variantStd) / Math.SQRT2,
+    spread: paired ? r.sdDiff : rootSumSquares(r.baselineStd, variantStd, 2),
     constantArm,
   };
 }
