@@ -408,9 +408,9 @@ def _spread_text(x: float) -> str:
     ordinary = _fixed(x, 2)
     if x == 0 or ordinary != "0.00":
         return ordinary
-    with localcontext() as ctx:
-        ctx.rounding = ROUND_HALF_UP
-        return format(Decimal(x), ".1e")
+    # Exact digits, as toExponential uses. No double under 0.005 sits on a
+    # two-digit tie, so the rounding mode never matters here.
+    return format(Decimal(x), ".1e")
 
 
 def _signed(x: float, digits: int) -> str:

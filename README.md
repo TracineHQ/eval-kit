@@ -124,6 +124,8 @@ floats and the threshold cases below. The cross-validation tests hold those floa
   code too, including a path that is not valid UTF-8, a score file over 512 MiB, and a directory
   as stdin, stdout or stderr.
 
+For example, four runs per arm:
+
 ```bash
 printf '[80.1, 82.4, 79.0, 83.5]' > base.json
 printf '[83.9, 81.2, 86.0, 84.7]' > new.json

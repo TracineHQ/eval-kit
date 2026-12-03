@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -605,17 +606,15 @@ def test_readme_hero_is_the_example_output():
 
 
 def test_readme_cli_example_is_real_output(tmp_path):
+    """Run the README's CLI example as written: its printf lines, then its command."""
     readme = (REPO / "README.md").read_text()
-    data = re.search(r"printf '(\[.*?\])' > base\.json\nprintf '(\[.*?\])' > new\.json\n", readme)
-    assert data, "README must create the files behind its CLI example"
-    key = {
-        "command": "compare",
-        "baseline": json.loads(data.group(1)),
-        "variant": json.loads(data.group(2)),
-        "target": 3,
-    }
-    out = js_cli(key, tmp_path).stdout
-    assert readme_block_after("--variant new.json --target 3\n```") == out
+    block = re.search(r"```bash\n((?:printf '[^']*' > \S+\n)+)(node js/cli\.mjs [^\n]*)\n```", readme)
+    assert block, "README must create the files behind its CLI example"
+    for data, name in re.findall(r"printf '([^']*)' > (\S+)", block.group(1)):
+        (tmp_path / name).write_text(data)
+    args = shlex.split(block.group(2))[2:]
+    out = subprocess.run(["node", str(JS_CLI), *args], cwd=tmp_path, capture_output=True, text=True, check=True).stdout
+    assert readme_block_after(block.group(2) + "\n```") == out
 
 
 def test_every_version_string_agrees():
