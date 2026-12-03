@@ -109,10 +109,12 @@ a wide set of inputs. `--json` output has the same keys, and the same tokens apa
 floats and the threshold cases below. The cross-validation tests hold those floats to 1e-9
 (relative or absolute, whichever is looser) on scores of everyday size. Where they can differ:
 
-- Computed numbers. JS computes the t critical value, p and power itself, where Python calls
-  scipy, whose precision varies by version, and the two round some arithmetic differently. So a
-  printed number can differ in its last digits (or print `0.00` against `+0.00`), in more of them
-  as scores grow.
+- Computed numbers. The mean, std, shift, spread, effect size, t and df are the same float in
+  both: every sum of scores is correctly rounded, by Python's `math.fsum` and a port of it in JS,
+  and the rest of that arithmetic runs in the same order. The t critical value, p and power are
+  not: JS computes them itself, where Python calls scipy, whose precision varies by version. So a
+  CI bound or p can differ in its last digits (or print `0.00` against `+0.00`), in more of them
+  as scores grow, and `needed` can differ when a value sits right at a threshold.
 - Anything decided by comparing a computed number with a threshold can differ when the number
   sits within that difference of it, such as a CI bound against zero or the `--target`, the
   shift against the `--target`, or power against 80%. Then the two CLIs can give a different
@@ -213,6 +215,7 @@ Return field names follow the same convention.
 | Paired items (power analysis) | `requiredNPaired(sdDiff, delta)` | `required_n_paired(sd_diff, delta)` | `number` |
 | Two-tailed p-value from t-statistic | `pValue(absT, df)` | `p_value(abs_t, df)` | `number` |
 | t-critical for 95% CI | `tCritical(df)` | `t_critical(df)` | `number` |
+| Correctly rounded sum (Python's `math.fsum`) | `exactSum(arr)` | `exact_sum(arr)` | `number` |
 
 `approxPValue` / `approx_p_value` remain as aliases of `pValue` / `p_value` from
 0.0.x, when the JS side approximated. On its test inputs, cross-validation holds every numeric

@@ -15,6 +15,7 @@ import {
   approxPValue,
   tCritical,
   verdict,
+  exactSum,
 } from '../lib/stats.mjs';
 
 // ---------------------------------------------------------------------------
@@ -175,12 +176,84 @@ test('stats() and welchTTest() take the plain mean when scores are more than DBL
   }
 });
 
+test('stats() takes the mean as the sum of score / n when the sums overflow', () => {
+  // Regression: a partial sum of the deviations, and of the scores, passes
+  // DBL_MAX here (math.fsum raises), though the mean is in range, and the
+  // first four came out infinite. [1e308, 1e308] has been exact since the
+  // mean was centered on the first score; 0.2.0's plain mean overflowed there.
+  assert.equal(stats([1e308, 1e308, -1e308, -1e308]).mean, 0);
+  assert.equal(stats([-1e308, -1e308, 1e308, 1e308]).mean, 0);
+  assert.equal(stats([0, 1e308, 1e308]).mean, 2 * (1e308 / 3));
+  assert.equal(stats([0, Number.MAX_VALUE, Number.MAX_VALUE]).mean, 2 * (Number.MAX_VALUE / 3));
+  assert.equal(stats([1e308, 1e308]).mean, 1e308);
+});
+
+// Hard sums and the float Python's exact_sum (math.fsum) gives for each. The
+// cross-validation suite holds the JS sum to Python's on the same inputs.
+const EXACT_SUMS = [
+  ['empty', [], 0],
+  ['negative zero', [-0], 0],
+  ['0.1 + 0.2 + 0.3, 0.6000000000000001 summed left to right', [0.1, 0.2, 0.3], 0.6],
+  ['ten tenths', Array(10).fill(0.1), 1],
+  ['cancellation', [1, 1e100, 1, -1e100], 2],
+  ['cancellation at 1e16', [1e16, 1, -1e16], 1],
+  ['half to even across partials', [1e-16, 1, 1e16], 1e16 + 2],
+  ['1e308 mix', [1e308, -1e308, 1e308], 1e308],
+  ['1e308 mix whose partial sum overflows', [1e308, 1e308, -1e308, -1e308], 0],
+  ['DBL_MAX mix whose partial sum overflows', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE], Number.MAX_VALUE],
+  ['overflow', [1e308, 1e308], Infinity],
+  ['negative overflow', [-1e308, -1e308], -Infinity],
+  ['a subnormal left once overflowing terms cancel', [1e308, 1e308, -1e308, -1e308, 5e-324], 5e-324],
+  ['a negative subnormal left once overflowing terms cancel', [-1e308, -1e308, 1e308, 1e308, -5e-324], -5e-324],
+  ['DBL_MAX plus half its ulp, which ties to infinity', [Number.MAX_VALUE, 2 ** 970], Infinity],
+  ['DBL_MAX plus half its ulp, less DBL_MAX', [Number.MAX_VALUE, 2 ** 970, -Number.MAX_VALUE], 2 ** 970],
+  ['a tie after an overflow, rounded down to even', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE, 1, 2 ** -53], 1],
+  ['a tie after an overflow, rounded up to even', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE, 1 + 2 ** -52, 2 ** -53], 1 + 2 ** -51],
+  ['an infinity after an overflowing partial sum', [1e308, 1e308, -Infinity], -Infinity],
+  ['NaN after an overflowing partial sum', [1e308, 1e308, NaN], NaN],
+  ['subnormals', [5e-324, 5e-324, 5e-324], 1.5e-323],
+  ['a subnormal left by cancellation', [1, 1e-320, -1], 1e-320],
+  ['the smallest normal less a subnormal', [2.2250738585072014e-308, -5e-324], 2.225073858507201e-308],
+  ['an infinity', [Infinity, 1], Infinity],
+  ['infinities of both signs', [Infinity, -Infinity], NaN],
+  ['NaN', [1, NaN], NaN],
+];
+
+test('exactSum() gives the correctly rounded sum on hard cases', () => {
+  for (const [label, values, expected] of EXACT_SUMS) assert.equal(exactSum(values), expected, label);
+});
+
+test('exactSum() matches an exact BigInt sum on random mixed magnitudes', () => {
+  // Each value is m * 2^k with |m| < 2^53, so the true sum is an exact BigInt
+  // in units of 2^kMin, and Number() of it rounds once, half to even.
+  let seed = 12345;
+  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let trial = 0; trial < 500; trial++) {
+    const terms = Array.from({ length: 1 + Math.floor(rand() * 40) }, () => {
+      const m = Math.floor(rand() * 2 ** 26) * 2 ** 27 + Math.floor(rand() * 2 ** 27);
+      return { m: rand() < 0.5 ? -m : m, k: Math.floor(rand() * 200) - 100 };
+    });
+    // Some cancellation: half the time, repeat a term with the opposite sign.
+    if (rand() < 0.5) terms.push({ m: -terms[0].m, k: terms[0].k });
+    const kMin = Math.min(...terms.map((t) => t.k));
+    const exact = terms.reduce((s, t) => s + BigInt(t.m) * 2n ** BigInt(t.k - kMin), 0n);
+    const values = terms.map((t) => t.m * 2 ** t.k);
+    assert.equal(exactSum(values), Number(exact) * 2 ** kMin, JSON.stringify(values));
+  }
+});
+
 test('welchTTest() pins t, df and p at unequal variances', () => {
   // scipy.stats.ttest_ind([80,81,82,83,84], [70,60,80,50,90], equal_var=False)
   const r = welchTTest([80, 81, 82, 83, 84], [70, 60, 80, 50, 90]);
   assert.ok(Math.abs(r.t - 1.6886341073527005) < 1e-12);
   assert.ok(Math.abs(r.df - 4.07999200079992) < 1e-12);
   assert.ok(Math.abs(r.p - 0.16515649717911493) < 1e-12);
+});
+
+test('welchTTest() squares by multiplying, as Python does', () => {
+  // Regression: Python squared with ** 2, which goes through C pow, and got
+  // df 3.951127071973703 here; x * x gives the ...704 both bindings now share.
+  assert.equal(welchTTest([88, 55, 82], [65, 63, 30]).df, 3.951127071973704);
 });
 
 // ---------------------------------------------------------------------------
@@ -642,6 +715,10 @@ test('verdict() reports the spread it sized from', () => {
   const vari = [83.9, 81.2, 86.0, 84.7];
   const pooled = Math.sqrt((stats(BASE.slice(0, 4)).std ** 2 + stats(vari).std ** 2) / 2);
   assert.ok(Math.abs(verdict(BASE.slice(0, 4), vari, { target: 3 }).spread - pooled) < 1e-12);
+  // The same float steps as Python and the CLI's pooled std. Regression: from
+  // Math.hypot(3, 3) / Math.SQRT2 this was 3, and from Python's math.hypot
+  // 2.9999999999999996.
+  assert.equal(verdict([47, 50, 53], [49, 52, 55], { target: 1 }).spread, 3);
   // No spread is measured, not undefined: 0, not null.
   assert.equal(verdict([80, 80, 80], [85, 85, 85], { target: 3 }).spread, 0);
   assert.equal(verdict([0.85, 0.65, 0.95, 0.75, 0.55], [0.8, 0.6, 0.9, 0.7, 0.5], { target: 0.1, paired: true }).spread, 0);
