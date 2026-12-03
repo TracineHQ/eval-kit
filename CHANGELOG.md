@@ -6,6 +6,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `exactSum` (JS) and `exact_sum` (Python): the correctly rounded sum of an array. Python's is
+  `math.fsum` and JS's is a port of it, so both give the same float. Where a partial sum passes
+  the largest double, where `math.fsum` raises, both sum exactly and round once: the sum, or the
+  infinity it rounds to.
+
 ### Fixed
 
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
@@ -28,6 +35,20 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   term. For df 1 and up it is within a few 1e-14 of the exact value, and within about 3e-15
   past df 250. That narrows the band where a value near a threshold can get a different verdict
   from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off.
+- The two CLIs could print different last digits from scores of about 4e6 up: a mean of
+  4276460.52 from JS against 4276460.51 from Python, and a shift, spread or dz a cent apart.
+  numpy sums pairwise and JS summed left to right. Every sum of scores is now exact in both, so
+  the mean, std, shift, spread, effect size, t and df are the same float in both bindings.
+- `spread` from `verdict()` and `compare --json` could differ in the last bit, from `Math.hypot`
+  against `math.hypot`: `[47, 50, 53]` against `[49, 52, 55]` gave 3 from JS and
+  2.9999999999999996 from Python. Both now pool the two stds as `power` does for a two-arm
+  pilot, so `compare` and `power` report the same spread from the same files.
+- Welch's df, se and t could differ in the last bit: Python squared with `** 2`, which goes
+  through C `pow`. Both bindings now multiply.
+- A mean whose scores sum past the largest double, such as that of `[0, 1e308, 1e308]`, is no
+  longer infinite: both bindings take it as the exact sum of each score / n.
+- Python's `paired_t_test` takes t and p from those exact sums, as JS does, instead of
+  `scipy.stats.ttest_rel`. The cross-validation suite still holds both to `ttest_rel`.
 
 ## [0.3.0] - 2026-12-02
 
