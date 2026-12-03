@@ -18,7 +18,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from math import isfinite, sqrt
-from pathlib import Path
 from typing import Any, NoReturn
 
 from eval_kit import __version__
@@ -279,10 +278,23 @@ def _read_scores(path: str) -> dict[str, Any]:
     name = "stdin" if path == "-" else path
     try:
         if path != "-":
-            raw = Path(path).read_bytes()
+            # Keep the literal path: pathlib removes a trailing / or /.
+            with open(path, "rb") as source:
+                raw = source.read()
         else:
             # A closed fd 0 leaves sys.stdin as None; Node reopens it on /dev/null.
-            raw = sys.stdin.buffer.read() if sys.stdin is not None else b""
+            chunks = bytearray()
+            if sys.stdin is not None:
+                while True:
+                    chunk = sys.stdin.buffer.read(65536)
+                    if chunk is None:
+                        raise UsageError("cannot read stdin: EAGAIN")
+                    if not chunk:
+                        break
+                    chunks.extend(chunk)
+            raw = bytes(chunks)
+    except BlockingIOError:
+        raise UsageError("cannot read stdin: EAGAIN") from None
     except OSError as err:
         raise UsageError(f"cannot read {name}: {err.strerror}") from None
     # Invalid UTF-8 decodes to U+FFFD, as Node's readFileSync does.
@@ -681,7 +693,7 @@ def _run_power(args: Args) -> int:
 
 VALUE_FLAGS = ("baseline", "variant", "target", "std", "sd-diff")
 BOOLEAN_FLAGS = ("paired", "lower-is-better", "json", "gate", "version", "help")
-NEGATIVE_NUMBER = re.compile(r"-(\d|\.\d)")
+NEGATIVE_NUMBER = re.compile(r"-(\d|\.\d)", re.ASCII)
 
 
 @dataclass

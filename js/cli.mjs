@@ -443,9 +443,19 @@ function runPower(opts) {
 }
 
 // parseArgs messages, reworded to match the Python CLI's.
-function parseErrorText(message) {
-  const unknown = message.match(/Unknown option '([^']+)'/);
-  if (unknown) return `unknown option: ${unknown[1]}`;
+function parseErrorText(message, argv) {
+  const unknown = message.match(/^Unknown option '(.+)'\. To specify /s);
+  if (unknown) {
+    let name = unknown[1];
+    // parseArgs walks short flags by UTF-16 code unit. Restore an astral
+    // character from the original token before printing the unknown flag.
+    if (/[\uD800-\uDBFF]$/.test(name)) {
+      const half = name.at(-1);
+      const token = argv.find((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.includes(half));
+      if (token) name = name.slice(0, -1) + [...token.slice(token.indexOf(half))][0];
+    }
+    return `unknown option: ${name}`;
+  }
   const missing = message.match(/Option '(--[\w-]+)(?: <value>)?' argument (missing|is ambiguous)/);
   if (missing) return `${missing[1]} needs a value`;
   // A flag with a short alias comes as '-h, --help'.
@@ -461,6 +471,7 @@ const VALUE_FLAGS = new Set(['--baseline', '--variant', '--target', '--std', '--
 function attachNegativeValues(argv) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--') return out.concat(argv.slice(i));
     if (VALUE_FLAGS.has(argv[i]) && /^-(\d|\.\d)/.test(argv[i + 1] ?? '')) {
       out.push(`${argv[i]}=${argv[i + 1]}`);
       i++;
@@ -483,8 +494,9 @@ export function main(argv) {
 function run(argv) {
   let parsed;
   try {
+    const args = attachNegativeValues(argv);
     parsed = parseArgs({
-      args: attachNegativeValues(argv),
+      args,
       allowPositionals: true,
       tokens: true,
       options: {
@@ -501,6 +513,16 @@ function run(argv) {
         version: { type: 'boolean', default: false },
       },
     });
+    // parseArgs treats a dash inside a short cluster as an option terminator.
+    // The Python CLI checks every letter, including that dash.
+    for (const token of args) {
+      if (token === '--') break;
+      if (token.startsWith('-') && !token.startsWith('--') && token !== '-') {
+        for (const letter of token.slice(1)) {
+          if (letter !== 'h') throw new Error(`unknown option: -${letter}`);
+        }
+      }
+    }
     // A repeated value flag would silently keep its last value. Name the flag
     // whose second occurrence comes first.
     const seen = new Set();
@@ -510,7 +532,7 @@ function run(argv) {
       seen.add(token.name);
     }
   } catch (err) {
-    console.error(`eval-kit: ${parseErrorText(err.message)}\nRun eval-kit --help for usage.`);
+    console.error(`eval-kit: ${parseErrorText(err.message, argv)}\nRun eval-kit --help for usage.`);
     return EXIT_USAGE;
   }
   const { values: opts, positionals } = parsed;
