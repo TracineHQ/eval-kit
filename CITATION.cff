@@ -6,8 +6,8 @@ abstract: "A Claude Code skill and CLI that sizes the runs before you test, gate
 authors:
   - family-names: Ledesma
     given-names: Anthony
-version: 0.2.0
-date-released: 2026-10-15
+version: 0.3.0
+date-released: 2026-12-02
 license: Apache-2.0
 repository-code: "https://github.com/TracineHQ/eval-kit"
 keywords:
