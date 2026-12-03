@@ -118,10 +118,9 @@ floats and the threshold cases below. The cross-validation tests hold those floa
   shift against the `--target`, or power against 80%. Then the two CLIs can give a different
   verdict, exit code, run count (`needed` in `--json`) or line of text, in the text output and
   `--json` alike.
-- Unusual inputs. Error text can differ for uncommon read errors and odd option spellings, and
-  some inputs change the exit code too, including a score path ending in `/`, a path that is not
-  valid UTF-8, a score file over 512 MiB, a directory as stdin, stdout or stderr, a non-blocking
-  stdin, and odd flag forms such as `-h-`.
+- Unusual inputs. Error text can differ for uncommon read errors, and some inputs change the exit
+  code too, including a path that is not valid UTF-8, a score file over 512 MiB, and a directory
+  as stdin, stdout or stderr.
 
 With `base.json` as `[80.1, 82.4, 79.0, 83.5]` and `new.json` as `[83.9, 81.2, 86.0, 84.7]`:
 
