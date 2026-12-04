@@ -94,6 +94,8 @@ def test_broken_scipy_is_named_not_reported_as_a_bug(tmp_path: Path) -> None:
     for args in (
         ["compare", "--baseline", "b.json", "--variant", "v.json", "--target", "1"],
         ["power", "--std", "8", "--target", "5"],
+        ["power", "--baseline", "b.json", "--target", "1"],
+        ["power", "--baseline", "b.json", "--variant", "v.json", "--target", "1"],
     ):
         result = _run_main(args, cwd=tmp_path, env=env)
         assert result["code"] == 2
@@ -110,6 +112,7 @@ def test_public_api_resolves_from_stats() -> None:
         "before = public()\n"
         "via_package = eval_kit.stats is sys.modules['eval_kit.stats']\n"
         "from eval_kit import verdict\n"
+        "cached = 'verdict' in vars(eval_kit)\n"
         "names = eval_kit.__all__\n"
         "matches = all(getattr(eval_kit, name) is getattr(eval_kit.stats, name) for name in names)\n"
         "try:\n"
@@ -119,7 +122,7 @@ def test_public_api_resolves_from_stats() -> None:
         "else:\n"
         "    error = ''\n"
         "print(json.dumps({'before': before, 'after': public(), 'via_package': via_package, "
-        "'matches': matches, 'verdict': verdict is eval_kit.stats.verdict, "
+        "'matches': matches, 'cached': cached, 'verdict': verdict is eval_kit.stats.verdict, "
         "'welch': eval_kit.welch_t_test is eval_kit.stats.welch_t_test, "
         "'error': error, 'version': eval_kit.__version__}))"
     )
@@ -129,6 +132,7 @@ def test_public_api_resolves_from_stats() -> None:
         "after": public,
         "via_package": True,
         "matches": True,
+        "cached": True,
         "verdict": True,
         "welch": True,
         "error": "module 'eval_kit' has no attribute 'no_such_attribute'",

@@ -29,6 +29,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A broken numpy or scipy install no longer crashes the Python CLI with a traceback and exit 1,
+  which `--gate` read as regressed. `compare` and `power` now exit 2 and name the import error,
+  and `--help` and `--version` still work.
 - The text output no longer prints a real spread under 0.005 as `0.00`, which read as the
   zero-spread case. `compare`'s `spread` line and `power`'s std or sd of differences now show
   two significant digits there (`4.5e-3`), the same in both CLIs. Zero still prints `0.00`.
