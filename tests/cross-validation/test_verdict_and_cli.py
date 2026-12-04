@@ -28,6 +28,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+if sys.platform != "win32":
+    # Imported here, not in limit_file_size: an import in a forked child can deadlock
+    # while the parent runs threads (the subprocess docs' preexec_fn warning).
+    import resource
+
 import pytest
 from scipy import stats as sp
 
@@ -1210,8 +1215,6 @@ def test_cli_keeps_the_verdict_code_when_the_reader_leaves(scores, tmp_path: Pat
 def limit_file_size() -> None:
     """Cap files at 100 bytes. Ignoring SIGXFSZ makes the write past the cap
     fail with EFBIG instead of killing the process; exec keeps the ignore."""
-    import resource  # POSIX only
-
     signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
     resource.setrlimit(resource.RLIMIT_FSIZE, (100, 100))
 

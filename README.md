@@ -206,7 +206,9 @@ trusting the verdict, and a gate cannot check.
 
 When a write to stdout fails (a full disk, a read-only descriptor), the CLI exits 2 whatever
 the verdict and says why on stderr, such as `eval-kit: cannot write stdout: No space left on
-device`. Whatever reached stdout is cut short; do not read it. Neither CLI calls fsync, so an
+device`. Whatever reached stdout is cut short; do not read it. (Python cannot report stdout
+opened on a directory, `1<dir`: the interpreter exits 1 before eval-kit starts.) Neither CLI
+calls fsync, so an
 error that a network file system reports only when the file is closed goes unseen. A reader
 that leaves early (`eval-kit ... | head`) is not a failed write: the rest of the output is
 dropped, nothing is printed and the verdict's code stands, since that code is the gate's

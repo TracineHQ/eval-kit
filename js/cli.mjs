@@ -104,7 +104,8 @@ const WRITE_ERRORS = {
 
 // Why a write failed: the wording above, found by errno number (libuv calls
 // some errnos, such as EDQUOT, UNKNOWN), or else the bare number. The Python
-// CLI's _write_reason does the same, so both print the same line anywhere.
+// CLI's _write_reason does the same, so both print the same line on Linux and
+// macOS. Windows libuv numbers errnos its own way, so there JS prints the number.
 const ERRNO = constants.errno;
 function writeReason(err) {
   const name = Object.keys(WRITE_ERRORS).find((key) => ERRNO[key] === -err.errno);

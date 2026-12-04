@@ -27,15 +27,17 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- When stdout could not take the output, both CLIs dropped it and kept the verdict's exit code.
-  `compare --json --gate > out.json` on a full disk exited 0 and left `out.json` empty or cut
+- **Breaking:** When stdout could not take the output, both CLIs dropped it and kept the
+  verdict's exit code. `compare --json --gate > out.json` on a full disk exited 0 and left `out.json` empty or cut
   short, so a CI gate passed while the step that reads `out.json` found nothing. The JS CLI also
   missed a short write to a file, as Node's file stdout ignores the byte count. A failed write to
   stdout (a full disk, a read-only fd, a short write and then a failure) now exits 2 in both
   CLIs, for every command, with one line on stderr naming the reason, such as
-  `eval-kit: cannot write stdout: No space left on device`. A reader that leaves early
+  `eval-kit: cannot write stdout: No space left on device`. `compare` without `--gate` exited 0
+  there, so a CI step that runs it can now fail. A reader that leaves early
   (`eval-kit ... | head`) still keeps the verdict's code and prints nothing, as in 0.3.0, and so
-  does stdout closed with `>&-`.
+  does stdout closed with `>&-`. One case Python cannot reach: stdout opened on a directory
+  (`1<dir`) stops the interpreter before eval-kit loads, with exit 1.
 - The text output no longer prints a real spread under 0.005 as `0.00`, which read as the
   zero-spread case. `compare`'s `spread` line and `power`'s std or sd of differences now show
   two significant digits there (`4.5e-3`), the same in both CLIs. Zero still prints `0.00`.

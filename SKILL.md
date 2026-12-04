@@ -147,9 +147,9 @@ the rest, name it and check the harness for it before reporting.
 - **Exit 2** prints the reason on stderr (bad JSON, fewer than 2 scores in an arm, item ids that
   don't match, a missing `--target`). Fix the input and rerun. If it says `internal error`, the
   input is not the problem: report the command and the message, and stop. Do not change the scores
-  to get past it. If it says `cannot write stdout`, the output never arrived: fix where it goes
-  (disk space, the redirect) and rerun. The pass/fail refusal is not an input error:
-  report counts as in Step 2.
+  to get past it. If it says `cannot write stdout`, the output is missing or cut short, so don't
+  use it: fix where it goes (disk space, the redirect) and rerun. The pass/fail refusal is not an
+  input error: report counts as in Step 2.
 - **No `node`** (Node 22+ required): say so and stop. Offer the Python binding (Python 3.12+) as
   the alternative: from 0.3.0, `uvx tracine-eval-kit` with the same flags; otherwise
   `pip install -e python/` from a clone into a Python 3.12+ virtual environment, then `eval-kit`
