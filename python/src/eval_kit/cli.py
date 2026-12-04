@@ -18,17 +18,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from math import isfinite, sqrt
-from typing import Any, BinaryIO, NoReturn
+from typing import TYPE_CHECKING, Any, BinaryIO, NoReturn
 
 from eval_kit import __version__
-from eval_kit.stats import (
-    VerdictResult,
-    descriptive_stats,
-    paired_t_test,
-    required_n,
-    required_n_paired,
-    verdict,
-)
+
+if TYPE_CHECKING:
+    from eval_kit.stats import VerdictResult
 
 # Exit codes. Outcome codes apply only with --gate, so plain analysis
 # never fails a build.
@@ -540,6 +535,8 @@ def _run_compare(args: Args) -> int:
     if _all_pass_fail(a, b):
         raise UsageError(_BINARY_COMPARE)
 
+    from eval_kit.stats import descriptive_stats, verdict
+
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         v = verdict(a, b, target, paired=paired, lower_is_better=args.lower_is_better)
@@ -613,6 +610,8 @@ def _run_power(args: Args) -> int:
         # Pair exactly when compare would: objects by id, arrays only with --paired.
         a, b, paired = _align(_read_scores(args.baseline), _read_scores(args.variant), paired)
         n_baseline, n_variant = len(a), len(b)
+        from eval_kit.stats import descriptive_stats, paired_t_test
+
         if paired:
             pilot = paired_t_test(a, b)
             if pilot is None:
@@ -656,6 +655,8 @@ def _run_power(args: Args) -> int:
                 f"{name} is keyed by item id, so it sizes paired items: add --variant from the same items, "
                 "or give --sd-diff"
             )
+        from eval_kit.stats import descriptive_stats
+
         s = descriptive_stats(base["values"])
         if s is None or s.n < 2:
             raise UsageError("the baseline needs at least 2 scores")
@@ -667,6 +668,8 @@ def _run_power(args: Args) -> int:
             constant = f"Every baseline run scored the same ({_fixed(s.mean, 2)})"
     else:
         raise UsageError("power needs --std, --sd-diff, or a pilot: --baseline, optionally with --variant")
+
+    from eval_kit.stats import required_n, required_n_paired
 
     needed = required_n_paired(spread, target) if paired else required_n(spread, target)
     if not needed <= MAX_SAFE_INTEGER:

@@ -15,6 +15,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The Python CLI starts faster: `--help`, `--version`, option errors and unreadable score files
+  no longer load numpy and scipy. `import eval_kit` loads them on first use of a statistics name.
 - A paired comparison now names a constant arm (`constantArm`) and warns about it, as Welch
   does, so `compare --gate` exits 3 there unless the verdict is `regressed`. It exited 0 before:
   the reason to hold, a ceiling or a broken harness the gate cannot tell apart, does not depend
