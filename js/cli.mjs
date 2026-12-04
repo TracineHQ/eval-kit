@@ -111,8 +111,9 @@ function writeReason(err) {
   return name === undefined ? `errno ${-err.errno}` : WRITE_ERRORS[name];
 }
 
-// stdout did not take all of the output. A gate must not pass on a verdict
-// nobody received, so this exits 2, like any error that leaves no verdict.
+// stdout refused the output, so the file meant to hold it is empty or cut
+// short. A gate must not pass then, so this exits 2, like any error that
+// leaves no verdict.
 class OutputError extends Error {}
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -121,6 +122,8 @@ const pause = new Int32Array(new SharedArrayBuffer(4));
 // console.log drops a failed write, and on a file a short one too, so the
 // exit code would claim a verdict that never arrived. A full pipe that
 // something sharing it left non-blocking (EAGAIN) is waited out, not failed.
+// A reader that left (EPIPE, as with | head) drops the rest and keeps the
+// verdict's code: the gate's answer is the code, and the caller still gets it.
 function say(text) {
   const data = Buffer.from(`${text}\n`, 'utf8');
   let at = 0;
@@ -128,6 +131,7 @@ function say(text) {
     try {
       at += writeSync(1, data, at);
     } catch (err) {
+      if (err.code === 'EPIPE') return;
       if (err.code !== 'EAGAIN') throw new OutputError(`cannot write stdout: ${writeReason(err)}`);
       Atomics.wait(pause, 0, 0, 5);
     }

@@ -988,41 +988,33 @@ CLIS = {"js": ["node", str(JS_CLI)], "py": [sys.executable, "-m", "eval_kit"]}
 GATE_LOW = [70.1, 71.4, 69.0, 72.5, 70.3, 71.1]
 GATE_HIGH = [80.1, 81.4, 79.0, 82.5, 80.3, 81.1]
 PRINTING = ["improved", "regressed", "cant_tell", "json", "power", "power json", "help", "version", "no command"]
-FAILED_WRITE = {
-    "read-only fd": "Bad file descriptor",
-    "closed pipe": "Broken pipe",
-    "/dev/full": "No space left on device",
-}
-SINKS = [
-    "read-only fd",
-    "closed pipe",
-    pytest.param("/dev/full", marks=pytest.mark.skipif(not os.path.exists("/dev/full"), reason="no /dev/full")),
-]
+DEV_FULL = pytest.param("/dev/full", marks=pytest.mark.skipif(not os.path.exists("/dev/full"), reason="no /dev/full"))
+# Sinks that fail every write, and the reason both CLIs give for it.
+FAILED_WRITE = {"read-only fd": "Bad file descriptor", "/dev/full": "No space left on device"}
 
 
-def printing_command(scores: Any, name: str) -> list[str]:
-    """argv for each command that prints to stdout. When the write succeeds,
-    improved, json, power, power json, help and version exit 0, regressed 1,
-    cant_tell 3, and no command 2 (it prints the help)."""
+def printing_command(scores: Any, name: str) -> tuple[list[str], int]:
+    """argv for each command that prints to stdout, and its exit code when the
+    write succeeds."""
     low, high = scores("low.json", GATE_LOW), scores("high.json", GATE_HIGH)
     flat, flat_up = scores("cb.json", [80, 85, 78, 90, 83]), scores("cv.json", [82, 88, 79, 93, 84])
     gate = ["--target", "3", "--gate"]
     return {
-        "improved": ["compare", "--baseline", low, "--variant", high, *gate],
-        "regressed": ["compare", "--baseline", high, "--variant", low, *gate],
-        "cant_tell": ["compare", "--baseline", flat, "--variant", flat_up, *gate],
-        "json": ["compare", "--baseline", low, "--variant", high, *gate, "--json"],
-        "power": ["power", "--std", "8", "--target", "5"],
-        "power json": ["power", "--std", "8", "--target", "5", "--json"],
-        "help": ["--help"],
-        "version": ["--version"],
-        "no command": [],
+        "improved": (["compare", "--baseline", low, "--variant", high, *gate], 0),
+        "regressed": (["compare", "--baseline", high, "--variant", low, *gate], 1),
+        "cant_tell": (["compare", "--baseline", flat, "--variant", flat_up, *gate], 3),
+        "json": (["compare", "--baseline", low, "--variant", high, *gate, "--json"], 0),
+        "power": (["power", "--std", "8", "--target", "5"], 0),
+        "power json": (["power", "--std", "8", "--target", "5", "--json"], 0),
+        "help": (["--help"], 0),
+        "version": (["--version"], 0),
+        "no command": ([], 2),  # prints the help
     }[name]
 
 
 @contextlib.contextmanager
 def failing_fd(sink: str, tmp_path: Path) -> Iterator[int]:
-    """A file descriptor that every write fails on, with the reason in FAILED_WRITE."""
+    """A file descriptor that every write fails on: EBADF, EPIPE or ENOSPC."""
     if sink == "read-only fd":
         path = tmp_path / "read-only"
         path.write_bytes(b"")
@@ -1039,19 +1031,32 @@ def failing_fd(sink: str, tmp_path: Path) -> Iterator[int]:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file descriptors")
-@pytest.mark.parametrize("sink", SINKS)
+@pytest.mark.parametrize("sink", ["read-only fd", DEV_FULL])
 @pytest.mark.parametrize("command", PRINTING)
 def test_cli_exits_2_when_stdout_cannot_be_written(scores, tmp_path: Path, command: str, sink: str) -> None:
-    """A write to stdout that fails (a full disk, a reader that left, a
-    read-only fd) exits 2 in both CLIs, whatever the verdict, with one line
-    naming the reason. Both used to drop the output and keep the verdict's
-    code, so --gate passed on a verdict nobody received."""
-    argv = printing_command(scores, command)
+    """A write to stdout that fails (a full disk, a read-only fd) exits 2 in
+    both CLIs, whatever the verdict, with one line naming the reason. Both used
+    to drop the output and keep the verdict's code, so --gate passed while the
+    file meant to hold the output stayed empty."""
+    argv, _ = printing_command(scores, command)
     expected = (2, f"eval-kit: cannot write stdout: {FAILED_WRITE[sink]}\n".encode())
     for cmd in CLIS.values():
         with failing_fd(sink, tmp_path) as fd:
             r = subprocess.run(cmd + argv, stdout=fd, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
         assert (r.returncode, r.stderr) == expected, cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
+@pytest.mark.parametrize("command", PRINTING)
+def test_cli_keeps_the_verdict_code_when_the_reader_leaves(scores, tmp_path: Path, command: str) -> None:
+    """A reader that left before reading (eval-kit ... | head, EPIPE) is not a
+    failed write: both CLIs drop the rest, print nothing and keep the verdict's
+    code, as 0.3.0 did. The code is the gate's answer, and the caller gets it."""
+    argv, code = printing_command(scores, command)
+    for cmd in CLIS.values():
+        with failing_fd("closed pipe", tmp_path) as fd:
+            r = subprocess.run(cmd + argv, stdout=fd, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+        assert (r.returncode, r.stderr) == (code, b""), cmd
 
 
 def limit_file_size() -> None:
@@ -1071,7 +1076,7 @@ def test_cli_exits_2_when_stdout_takes_only_part_of_the_output(scores, tmp_path:
     then a failed one. Both CLIs exit 2 with the reason, and the file holds the
     first 100 bytes. Both exited 0 with those 100 bytes: the JS CLI never saw
     the short write, since Node's file stdout ignores the count."""
-    argv = printing_command(scores, command)
+    argv, _ = printing_command(scores, command)
     whole = subprocess.run(CLIS["js"] + argv, capture_output=True, cwd=REPO, timeout=60).stdout
     assert len(whole) > 100
     out = tmp_path / "out"
@@ -1085,28 +1090,36 @@ def test_cli_exits_2_when_stdout_takes_only_part_of_the_output(scores, tmp_path:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file descriptors")
-@pytest.mark.parametrize("sink", SINKS)
+@pytest.mark.parametrize("sink", ["read-only fd", "closed pipe", DEV_FULL])
 def test_cli_exits_2_when_stderr_cannot_be_written(tmp_path: Path, sink: str) -> None:
     """Only errors, which exit 2, write to stderr. When stderr fails too, the
     message is dropped, as there is nowhere left to report it: the code stays
-    2 and stdout stays empty. With both streams failing, --version exits 2."""
+    2 and stdout stays empty. With both streams on the sink, --version exits 2,
+    or 0 on a closed pipe, whose reader leaving keeps the code."""
+    both_code = 0 if sink == "closed pipe" else 2
     for cmd in CLIS.values():
         with failing_fd(sink, tmp_path) as fd:
             usage = subprocess.run(cmd + ["compare", "--nope"], stdout=subprocess.PIPE, stderr=fd, cwd=REPO, timeout=60)
             both = subprocess.run(cmd + ["--version"], stdout=fd, stderr=fd, cwd=REPO, timeout=60)
-        assert (usage.returncode, usage.stdout, both.returncode) == (2, b"", 2), cmd
+        assert (usage.returncode, usage.stdout, both.returncode) == (2, b"", both_code), cmd
 
 
 @pytest.mark.parametrize(
     ("number", "reason"),
-    [(errno.EDQUOT, "Disk quota exceeded"), (errno.EINVAL, f"errno {errno.EINVAL}"), (4242, "errno 4242")],
-    ids=["EDQUOT", "EINVAL", "unnamed"],
+    [
+        (errno.EDQUOT, "Disk quota exceeded"),
+        (errno.EINVAL, f"errno {errno.EINVAL}"),
+        (4242, "errno 4242"),
+        (errno.EPIPE, None),
+    ],
+    ids=["EDQUOT", "EINVAL", "unnamed", "EPIPE"],
 )
-def test_cli_gives_the_same_reason_for_any_errno(tmp_path: Path, number: int, reason: str) -> None:
+def test_cli_gives_the_same_reason_for_any_errno(tmp_path: Path, number: int, reason: str | None) -> None:
     """The reason comes from one table, found by errno number, or is the bare
     number. libuv calls EDQUOT, and every errno it does not know, UNKNOWN,
-    where Python has a name, so a lookup by name split the two CLIs. The
-    failure is injected into the first write to stdout."""
+    where Python has a name, so a lookup by name split the two CLIs. EPIPE
+    keeps the verdict's code and prints nothing. The failure is injected into
+    the first write to stdout."""
     js_wrapper = tmp_path / "fail.mjs"
     js_wrapper.write_text(
         "import fs from 'node:fs';\n"
@@ -1133,7 +1146,7 @@ def test_cli_gives_the_same_reason_for_any_errno(tmp_path: Path, number: int, re
         "sys.stdout = io.TextIOWrapper(io.BufferedWriter(Failing(os.dup(1), 'w')))\n"
         "sys.exit(cli.main(sys.argv[1:]))\n"
     )
-    expected = (2, "", f"eval-kit: cannot write stdout: {reason}\n")
+    expected = (0, "", "") if reason is None else (2, "", f"eval-kit: cannot write stdout: {reason}\n")
     js = _run(["node", str(js_wrapper)], ["--version"], None)
     py = _run([sys.executable, str(py_wrapper)], ["--version"], None)
     assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == expected

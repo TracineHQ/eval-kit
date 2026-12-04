@@ -150,18 +150,20 @@ def _write_reason(err: OSError) -> str:
 
 
 class OutputError(Exception):
-    """stdout did not take all of the output. A gate must not pass on a
-    verdict nobody received, so this exits 2, like any error that leaves no
-    verdict."""
+    """stdout refused the output, so the file meant to hold it is empty or
+    cut short. A gate must not pass then, so this exits 2, like any error that
+    leaves no verdict."""
 
 
 def _say(text: str, stream: Any = _STDOUT) -> None:
     """Write text and a newline as UTF-8 with a \\n line end, as Node does,
     whatever the stream encoding or platform. Lone surrogates (from JSON like
     "\\ud800") come out as U+FFFD, as Node writes them, instead of raising or
-    escaping. A write to stdout that fails (a full disk, a reader that left, a
-    read-only fd) raises OutputError. One to stderr drops the text: there is
-    nowhere left to report it, and only errors, which exit 2, go there. A
+    escaping. A write to stdout that fails (a full disk, a read-only fd)
+    raises OutputError. A reader that left (EPIPE, as with | head) drops the
+    text and keeps the verdict's code: the gate's answer is the code, and the
+    caller still gets it. A write to stderr that fails drops the text: there
+    is nowhere left to report it, and only errors, which exit 2, go there. A
     stream closed at startup (>&-) drops it too, as Node writes it to
     /dev/null. A full non-blocking pipe is waited out, as Node does, not
     dropped."""
@@ -197,7 +199,7 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, out.fileno())
         os.close(devnull)
-        if stream is _STDOUT:
+        if stream is _STDOUT and err.errno != errno.EPIPE:
             raise OutputError(f"cannot write stdout: {_write_reason(err)}") from None
 
 
