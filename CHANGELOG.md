@@ -8,14 +8,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Breaking:** When stdout could not take the output, both CLIs dropped it and kept the
-  verdict's exit code. `compare --json --gate > out.json` on a full disk exited 0 and left
-  `out.json` empty or cut short, so a CI gate passed on a verdict nobody received. The JS CLI also
-  missed a short write to a file, as Node's file stdout ignores the byte count. Any failed write
-  to stdout (a full disk, a read-only fd, a pipe whose reader left, as with `| true`) now exits 2
-  in both CLIs, for every command, with one line on stderr naming the reason, such as
-  `eval-kit: cannot write stdout: No space left on device`. Under `set -o pipefail`, a pipeline
-  whose reader leaves before reading now fails. stdout closed with `>&-` keeps the verdict's code.
+- When stdout could not take the output, both CLIs dropped it and kept the verdict's exit code.
+  `compare --json --gate > out.json` on a full disk exited 0 and left `out.json` empty or cut
+  short, so a CI gate passed while the step that reads `out.json` found nothing. The JS CLI also
+  missed a short write to a file, as Node's file stdout ignores the byte count. A failed write to
+  stdout (a full disk, a read-only fd, a short write and then a failure) now exits 2 in both
+  CLIs, for every command, with one line on stderr naming the reason, such as
+  `eval-kit: cannot write stdout: No space left on device`. A reader that leaves early
+  (`eval-kit ... | head`) still keeps the verdict's code and prints nothing, as in 0.3.0, and so
+  does stdout closed with `>&-`.
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
   them. JS read a dash inside a short-flag cluster (`-h-`) as the end of the options and printed
   help; both now say `unknown option: --` and exit 2. Python took a dash and a non-ASCII digit
