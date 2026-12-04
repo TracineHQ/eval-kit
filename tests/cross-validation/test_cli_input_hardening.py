@@ -290,3 +290,16 @@ def test_cli_keeps_the_gate_code_when_the_reader_leaves_in_both(tmp_path):
             finally:
                 os.close(write)
             assert (r.returncode, r.stderr) == (code, b""), (cmd, args)
+
+
+def test_cli_keeps_the_gate_code_when_stdout_is_closed_in_both(tmp_path):
+    """stdout closed at startup (>&-) asks for no output; no write fails. Node
+    reopens fd 1 on /dev/null and Python drops the text, and both keep the
+    verdict's code, as they do when the reader leaves. A write that fails
+    exits 2: test_verdict_and_cli.py covers those."""
+    low, high = _raw(tmp_path, "low.json", GATE_LOW), _raw(tmp_path, "high.json", GATE_HIGH)
+    for base, var, extra, code in [(low, high, [], 0), (high, low, [], 1), (low, high, ["--json"], 0)]:
+        args = ["compare", "--baseline", base, "--variant", var, "--target", "3", "--gate", *extra]
+        for cmd in CLIS.values():
+            r = closed(1, cmd + args, stderr=subprocess.PIPE)
+            assert (r.returncode, r.stderr) == (code, b""), (cmd, args)

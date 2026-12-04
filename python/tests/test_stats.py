@@ -855,6 +855,17 @@ def test_cli_keeps_the_gate_code_when_the_reader_leaves(score_file, base, var, c
         assert (r.returncode, r.stderr) == (code, b"")
 
 
+def test_cli_exits_2_with_one_line_when_stdout_cannot_be_written(score_file):
+    # Regression: a failed write was dropped, so --gate exited with the
+    # verdict's code (0 here, improved) and left the output empty. A write to
+    # a read-only fd fails with EBADF.
+    base, vari, sink = score_file(GATE_LOW), score_file(GATE_HIGH), score_file([])
+    for args in (["compare", "--baseline", base, "--variant", vari, "--target", "3", "--gate"], ["--version"]):
+        with open(sink, "rb") as stdout:
+            r = subprocess.run([sys.executable, "-m", "eval_kit", *args], stdout=stdout, stderr=subprocess.PIPE)
+        assert (r.returncode, r.stderr) == (2, b"eval-kit: cannot write stdout: Bad file descriptor\n"), args
+
+
 @pytest.fixture
 def cli_json(cli):
     def run(*args: str) -> dict:

@@ -12,18 +12,26 @@ Run (from repo root):
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import math
 import os
 import random
+import signal
 import statistics
 import struct
 import subprocess
 import sys
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+
+if sys.platform != "win32":
+    # Imported here, not in limit_file_size: an import in a forked child can deadlock
+    # while the parent runs threads (the subprocess docs' preexec_fn warning).
+    import resource
 
 import pytest
 from scipy import stats as sp
@@ -1095,7 +1103,7 @@ def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
     js_wrapper = tmp_path / "broken.mjs"
     js_wrapper.write_text(
         f"import {{ main }} from {json.dumps(JS_CLI.as_uri())};\n"
-        "console.log = () => { throw new Error('injected'); };\n"
+        "Buffer.from = () => { throw new Error('injected'); };\n"
         "process.exitCode = main(process.argv.slice(2));\n"
     )
     py_wrapper = tmp_path / "broken.py"
@@ -1125,30 +1133,174 @@ def test_cli_unexpected_exception_is_one_line_and_exit_2_in_both(tmp_path):
         assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == (2, "", expected)
 
 
+# ---------------------------------------------------------------------------
+# Failed writes
+# ---------------------------------------------------------------------------
+
+CLIS = {"js": ["node", str(JS_CLI)], "py": [sys.executable, "-m", "eval_kit"]}
+GATE_LOW = [70.1, 71.4, 69.0, 72.5, 70.3, 71.1]
+GATE_HIGH = [80.1, 81.4, 79.0, 82.5, 80.3, 81.1]
+PRINTING = ["improved", "regressed", "cant_tell", "json", "power", "power json", "help", "version", "no command"]
+DEV_FULL = pytest.param("/dev/full", marks=pytest.mark.skipif(not os.path.exists("/dev/full"), reason="no /dev/full"))
+# Sinks that fail every write, and the reason both CLIs give for it.
+FAILED_WRITE = {"read-only fd": "Bad file descriptor", "/dev/full": "No space left on device"}
+
+
+def printing_command(scores: Any, name: str) -> tuple[list[str], int]:
+    """argv for each command that prints to stdout, and its exit code when the
+    write succeeds."""
+    low, high = scores("low.json", GATE_LOW), scores("high.json", GATE_HIGH)
+    flat, flat_up = scores("cb.json", [80, 85, 78, 90, 83]), scores("cv.json", [82, 88, 79, 93, 84])
+    gate = ["--target", "3", "--gate"]
+    return {
+        "improved": (["compare", "--baseline", low, "--variant", high, *gate], 0),
+        "regressed": (["compare", "--baseline", high, "--variant", low, *gate], 1),
+        "cant_tell": (["compare", "--baseline", flat, "--variant", flat_up, *gate], 3),
+        "json": (["compare", "--baseline", low, "--variant", high, *gate, "--json"], 0),
+        "power": (["power", "--std", "8", "--target", "5"], 0),
+        "power json": (["power", "--std", "8", "--target", "5", "--json"], 0),
+        "help": (["--help"], 0),
+        "version": (["--version"], 0),
+        "no command": ([], 2),  # prints the help
+    }[name]
+
+
+@contextlib.contextmanager
+def failing_fd(sink: str, tmp_path: Path) -> Iterator[int]:
+    """A file descriptor that every write fails on: EBADF, EPIPE or ENOSPC."""
+    if sink == "read-only fd":
+        path = tmp_path / "read-only"
+        path.write_bytes(b"")
+        fd = os.open(path, os.O_RDONLY)  # EBADF
+    elif sink == "closed pipe":
+        read, fd = os.pipe()
+        os.close(read)  # the reader left: EPIPE
+    else:
+        fd = os.open(sink, os.O_WRONLY)  # /dev/full: ENOSPC
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file descriptors")
+@pytest.mark.parametrize("sink", ["read-only fd", DEV_FULL])
+@pytest.mark.parametrize("command", PRINTING)
+def test_cli_exits_2_when_stdout_cannot_be_written(scores, tmp_path: Path, command: str, sink: str) -> None:
+    """A write to stdout that fails (a full disk, a read-only fd) exits 2 in
+    both CLIs, whatever the verdict, with one line naming the reason. Both used
+    to drop the output and keep the verdict's code, so --gate passed while the
+    file meant to hold the output stayed empty."""
+    argv, _ = printing_command(scores, command)
+    expected = (2, f"eval-kit: cannot write stdout: {FAILED_WRITE[sink]}\n".encode())
+    for cmd in CLIS.values():
+        with failing_fd(sink, tmp_path) as fd:
+            r = subprocess.run(cmd + argv, stdout=fd, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+        assert (r.returncode, r.stderr) == expected, cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
+@pytest.mark.parametrize("command", PRINTING)
+def test_cli_keeps_the_verdict_code_when_the_reader_leaves(scores, tmp_path: Path, command: str) -> None:
+    """A reader that left before reading (eval-kit ... | head, EPIPE) is not a
+    failed write: both CLIs drop the rest, print nothing and keep the verdict's
+    code, as 0.3.0 did. The code is the gate's answer, and the caller gets it."""
+    argv, code = printing_command(scores, command)
+    for cmd in CLIS.values():
+        with failing_fd("closed pipe", tmp_path) as fd:
+            r = subprocess.run(cmd + argv, stdout=fd, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
+        assert (r.returncode, r.stderr) == (code, b""), cmd
+
+
+def limit_file_size() -> None:
+    """Cap files at 100 bytes. Ignoring SIGXFSZ makes the write past the cap
+    fail with EFBIG instead of killing the process; exec keeps the ignore."""
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (100, 100))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX resource limits")
+@pytest.mark.parametrize("command", ["improved", "json", "power json", "help"])
+def test_cli_exits_2_when_stdout_takes_only_part_of_the_output(scores, tmp_path: Path, command: str) -> None:
+    """A file that takes only part of the output, as a disk that fills
+    mid-write does (here a 100-byte file size limit), gets a short write and
+    then a failed one. Both CLIs exit 2 with the reason, and the file holds the
+    first 100 bytes. Both exited 0 with those 100 bytes: the JS CLI never saw
+    the short write, since Node's file stdout ignores the count."""
+    argv, _ = printing_command(scores, command)
+    whole = subprocess.run(CLIS["js"] + argv, capture_output=True, cwd=REPO, timeout=60).stdout
+    assert len(whole) > 100
+    out = tmp_path / "out"
+    for cmd in CLIS.values():
+        with out.open("wb") as sink:
+            r = subprocess.run(
+                cmd + argv, stdout=sink, stderr=subprocess.PIPE, preexec_fn=limit_file_size, cwd=REPO, timeout=60
+            )
+        reason = b"eval-kit: cannot write stdout: File too large\n"
+        assert (r.returncode, r.stderr, out.read_bytes()) == (2, reason, whole[:100]), cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file descriptors")
+@pytest.mark.parametrize("sink", ["read-only fd", "closed pipe", DEV_FULL])
+def test_cli_exits_2_when_stderr_cannot_be_written(tmp_path: Path, sink: str) -> None:
+    """Only errors, which exit 2, write to stderr. When stderr fails too, the
+    message is dropped, as there is nowhere left to report it: the code stays
+    2 and stdout stays empty. With both streams on the sink, --version exits 2,
+    or 0 on a closed pipe, whose reader leaving keeps the code."""
+    both_code = 0 if sink == "closed pipe" else 2
+    for cmd in CLIS.values():
+        with failing_fd(sink, tmp_path) as fd:
+            usage = subprocess.run(cmd + ["compare", "--nope"], stdout=subprocess.PIPE, stderr=fd, cwd=REPO, timeout=60)
+            both = subprocess.run(cmd + ["--version"], stdout=fd, stderr=fd, cwd=REPO, timeout=60)
+        assert (usage.returncode, usage.stdout, both.returncode) == (2, b"", both_code), cmd
+
+
 @pytest.mark.parametrize(
-    ("base", "var", "code"),
+    ("number", "reason"),
     [
-        ([70.1, 71.4, 69.0, 72.5, 70.3, 71.1], [80.1, 81.4, 79.0, 82.5, 80.3, 81.1], 0),
-        ([80.1, 81.4, 79.0, 82.5, 80.3, 81.1], [70.1, 71.4, 69.0, 72.5, 70.3, 71.1], 1),
-        ([80, 85, 78, 90, 83], [82, 88, 79, 93, 84], 3),
+        (errno.EDQUOT, "Disk quota exceeded"),
+        (errno.EINVAL, f"errno {errno.EINVAL}"),
+        (4242, "errno 4242"),
+        (errno.EPIPE, None),
     ],
+    ids=["EDQUOT", "EINVAL", "unnamed", "EPIPE"],
 )
-def test_cli_keeps_the_exit_code_when_stdout_cannot_be_written(scores, tmp_path, base, var, code):
-    """A write to stdout that fails with anything but EPIPE, such as a full
-    disk or a read-only fd, drops the output in both CLIs and keeps the exit
-    code, as Node's console does. Python reported an internal error and
-    exited 120."""
-    files = ["--baseline", scores("b.json", base), "--variant", scores("v.json", var)]
-    gate = ["compare", *files, "--target", "3", "--gate"]
-    sink = tmp_path / "read-only"
-    sink.write_bytes(b"")
-    for argv, expected in ((gate, code), (gate + ["--json"], code), (["--version"], 0)):
-        results = []
-        for cmd in (["node", str(JS_CLI)], [sys.executable, "-m", "eval_kit"]):
-            with sink.open("rb") as stdout:  # a write to a read-only fd fails with EBADF
-                r = subprocess.run(cmd + argv, stdout=stdout, stderr=subprocess.PIPE, cwd=REPO, timeout=60)
-            results.append((r.returncode, r.stderr))
-        assert results[0] == results[1] == (expected, b""), argv
+def test_cli_gives_the_same_reason_for_any_errno(tmp_path: Path, number: int, reason: str | None) -> None:
+    """The reason comes from one table, found by errno number, or is the bare
+    number. libuv calls EDQUOT, and every errno it does not know, UNKNOWN,
+    where Python has a name, so a lookup by name split the two CLIs. EPIPE
+    keeps the verdict's code and prints nothing. The failure is injected into
+    the first write to stdout."""
+    js_wrapper = tmp_path / "fail.mjs"
+    js_wrapper.write_text(
+        "import fs from 'node:fs';\n"
+        "import { syncBuiltinESMExports } from 'node:module';\n"
+        "import { getSystemErrorMap } from 'node:util';\n"
+        f"const errno = -{number};\n"
+        "const code = getSystemErrorMap().get(errno)?.[0] ?? 'UNKNOWN';\n"
+        "fs.writeSync = () => { throw Object.assign(new Error('injected'), { code, errno }); };\n"
+        "syncBuiltinESMExports();\n"
+        f"const {{ main }} = await import({json.dumps(JS_CLI.as_uri())});\n"
+        "process.exitCode = main(process.argv.slice(2));\n"
+    )
+    py_wrapper = tmp_path / "fail.py"
+    py_wrapper.write_text(
+        "import io, os, sys\n"
+        "import eval_kit.cli as cli\n"
+        "class Failing(io.FileIO):\n"
+        "    failed = False\n"
+        "    def write(self, data):\n"
+        "        if not Failing.failed:  # later writes go to /dev/null, where the CLI points fd 1\n"
+        "            Failing.failed = True\n"
+        f"            raise OSError({number}, 'injected')\n"
+        "        return super().write(data)\n"
+        "sys.stdout = io.TextIOWrapper(io.BufferedWriter(Failing(os.dup(1), 'w')))\n"
+        "sys.exit(cli.main(sys.argv[1:]))\n"
+    )
+    expected = (0, "", "") if reason is None else (2, "", f"eval-kit: cannot write stdout: {reason}\n")
+    js = _run(["node", str(js_wrapper)], ["--version"], None)
+    py = _run([sys.executable, str(py_wrapper)], ["--version"], None)
+    assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr) == expected
 
 
 def _through_a_full_pipe(cmd: list[str], argv: list[str], room: int, stream: str) -> tuple[int, bytes, bytes]:

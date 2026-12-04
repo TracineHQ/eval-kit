@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -833,9 +833,11 @@ test('cli: an unexpected exception exits 2 with one line, not a stack trace', as
   // Regression: it escaped main(), so Node printed a stack trace and exited 1,
   // which --gate reads as regressed.
   const { main } = await import('../cli.mjs');
-  const { log, error } = console;
+  const { error } = console;
+  const { from } = Buffer;
   const errors = [];
-  console.log = () => {
+  // The fault is injected where output is written.
+  Buffer.from = () => {
     throw new Error('injected');
   };
   console.error = (text) => errors.push(text);
@@ -843,13 +845,31 @@ test('cli: an unexpected exception exits 2 with one line, not a stack trace', as
   try {
     code = main(['power', '--std', '8', '--target', '5']);
   } finally {
-    console.log = log;
+    Buffer.from = from;
     console.error = error;
   }
   assert.equal(code, 2);
   assert.deepEqual(errors, [
     'eval-kit: internal error, a bug in eval-kit and not in your input. Please report it: https://github.com/TracineHQ/eval-kit/issues',
   ]);
+});
+
+test('cli exits 2 with one line when stdout cannot be written', () => {
+  // Regression: console.log dropped a failed write, so --gate exited with the
+  // verdict's code (0 here, improved) and left the output empty. A write to a
+  // read-only fd fails with EBADF.
+  const base = scoreFile([70.1, 71.4, 69.0, 72.5, 70.3, 71.1]);
+  const vari = scoreFile([80.1, 81.4, 79.0, 82.5, 80.3, 81.1]);
+  const sink = scoreFile([]);
+  for (const args of [['compare', '--baseline', base, '--variant', vari, '--target', '3', '--gate'], ['--version']]) {
+    const fd = openSync(sink, 'r');
+    try {
+      const r = spawnSync(process.execPath, [CLI, ...args], { stdio: ['ignore', fd, 'pipe'], encoding: 'utf8' });
+      assert.deepEqual([r.status, r.stderr], [2, 'eval-kit: cannot write stdout: Bad file descriptor\n'], args.join(' '));
+    } finally {
+      closeSync(fd);
+    }
+  }
 });
 
 test('cli power sizes two arrays as independent runs, from the pooled std', () => {

@@ -8,6 +8,7 @@ Licensed under the Apache License, Version 2.0.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -70,8 +71,8 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
-error, 3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input, output or
+internal error, 3 cant_tell or a constant arm (--gate).
 """
 
 # verdict() field names in the JSON contract shared with the JS CLI.
@@ -135,15 +136,46 @@ MAX_DEPTH = 64
 
 _STDOUT: Any = object()
 
+# OS wording for the failed writes, keyed by errno name, so both CLIs say the
+# same thing.
+_WRITE_ERRORS = {
+    "ENOSPC": "No space left on device",
+    "EPIPE": "Broken pipe",
+    "EBADF": "Bad file descriptor",
+    "EIO": "Input/output error",
+    "EFBIG": "File too large",
+    "EDQUOT": "Disk quota exceeded",
+}
+
+
+def _write_reason(err: OSError) -> str:
+    """Why a write failed: the wording in _WRITE_ERRORS, found by errno
+    number, or else the bare number. Same rule as the JS CLI's writeReason,
+    whose libuv has no name for some errnos, so both print the same line."""
+    for name, reason in _WRITE_ERRORS.items():
+        if getattr(errno, name, None) == err.errno:
+            return reason
+    return f"errno {err.errno}"
+
+
+class OutputError(Exception):
+    """stdout refused the output, so the file meant to hold it is empty or
+    cut short. A gate must not pass then, so this exits 2, like any error that
+    leaves no verdict."""
+
 
 def _say(text: str, stream: Any = _STDOUT) -> None:
     """Write text and a newline as UTF-8 with a \\n line end, as Node does,
     whatever the stream encoding or platform. Lone surrogates (from JSON like
     "\\ud800") come out as U+FFFD, as Node writes them, instead of raising or
-    escaping. A stream that is closed, whose reader has left, or that fails to
-    take the write (a full disk, a read-only fd) drops the text, as Node's
-    console does, so the exit code stands. A full non-blocking pipe is waited
-    out, as Node does, not dropped."""
+    escaping. A write to stdout that fails (a full disk, a read-only fd)
+    raises OutputError. A reader that left (EPIPE, as with | head) drops the
+    text and keeps the verdict's code: the gate's answer is the code, and the
+    caller still gets it. A write to stderr that fails drops the text: there
+    is nowhere left to report it, and only errors, which exit 2, go there. A
+    stream closed at startup (>&-) drops it too, as Node writes it to
+    /dev/null. A full non-blocking pipe is waited out, as Node does, not
+    dropped."""
     out = sys.stdout if stream is _STDOUT else stream
     if out is None:  # the fd was closed at startup (2>&-); Node writes to /dev/null
         return
@@ -170,12 +202,14 @@ def _say(text: str, stream: Any = _STDOUT) -> None:
             if data:
                 _wait_for_room(out)
         _until_sent(out, buffer.flush)
-    except OSError:
-        # The reader left (eval-kit ... | head), or the write failed. Point the fd
-        # at /dev/null so the flush at exit is quiet too.
+    except OSError as err:
+        # Point the fd at /dev/null so the flush at exit cannot fail again with
+        # exit 120 and a second message.
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, out.fileno())
         os.close(devnull)
+        if stream is _STDOUT and err.errno != errno.EPIPE:
+            raise OutputError(f"cannot write stdout: {_write_reason(err)}") from None
 
 
 def _wait_for_room(out: Any) -> None:
@@ -813,6 +847,9 @@ def _parse_args(argv: Sequence[str]) -> Args:
 def main(argv: Sequence[str] | None = None) -> int:
     try:
         return _main(argv)
+    except OutputError as err:
+        _say(f"eval-kit: {err}", sys.stderr)
+        return EXIT_USAGE
     except Exception:
         _say(_INTERNAL_ERROR, sys.stderr)
         return EXIT_USAGE

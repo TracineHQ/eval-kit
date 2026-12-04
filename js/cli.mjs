@@ -9,7 +9,8 @@
  * Licensed under the Apache License, Version 2.0.
  */
 
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, writeSync } from 'node:fs';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { stats, pairedTTest, requiredN, requiredNPaired, verdict } from './lib/stats.mjs';
@@ -61,8 +62,8 @@ Options:
   -h, --help          Show this help
   --version           Show the version
 
-Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input or internal
-error, 3 cant_tell or a constant arm (--gate).
+Exit codes: 0 ok, 1 regressed (--gate), 2 usage, input, output or
+internal error, 3 cant_tell or a constant arm (--gate).
 `;
 
 class UsageError extends Error {}
@@ -90,6 +91,53 @@ const READ_ERRORS = {
   ELOOP: 'Too many levels of symbolic links',
   ENAMETOOLONG: 'File name too long',
 };
+
+// The same for failed writes, keyed by errno name.
+const WRITE_ERRORS = {
+  ENOSPC: 'No space left on device',
+  EPIPE: 'Broken pipe',
+  EBADF: 'Bad file descriptor',
+  EIO: 'Input/output error',
+  EFBIG: 'File too large',
+  EDQUOT: 'Disk quota exceeded',
+};
+
+// Why a write failed: the wording above, found by errno number (libuv calls
+// some errnos, such as EDQUOT, UNKNOWN), or else the bare number. The Python
+// CLI's _write_reason does the same, so both print the same line on Linux and
+// macOS. Windows libuv numbers errnos its own way, so there JS prints the number.
+const ERRNO = constants.errno;
+function writeReason(err) {
+  const name = Object.keys(WRITE_ERRORS).find((key) => ERRNO[key] === -err.errno);
+  return name === undefined ? `errno ${-err.errno}` : WRITE_ERRORS[name];
+}
+
+// stdout refused the output, so the file meant to hold it is empty or cut
+// short. A gate must not pass then, so this exits 2, like any error that
+// leaves no verdict.
+class OutputError extends Error {}
+
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+// Write text and a newline to stdout, every byte, or throw OutputError.
+// console.log drops a failed write, and on a file a short one too, so the
+// exit code would claim a verdict that never arrived. A full pipe that
+// something sharing it left non-blocking (EAGAIN) is waited out, not failed.
+// A reader that left (EPIPE, as with | head) drops the rest and keeps the
+// verdict's code: the gate's answer is the code, and the caller still gets it.
+function say(text) {
+  const data = Buffer.from(`${text}\n`, 'utf8');
+  let at = 0;
+  while (at < data.length) {
+    try {
+      at += writeSync(1, data, at);
+    } catch (err) {
+      if (err.code === 'EPIPE') return;
+      if (err.code !== 'EAGAIN') throw new OutputError(`cannot write stdout: ${writeReason(err)}`);
+      Atomics.wait(pause, 0, 0, 5);
+    }
+  }
+}
 
 // An id as messages print it: quoted, with backslash, quote and C0/C1 control
 // characters escaped, so an id cannot forge a line or reach the terminal as
@@ -325,8 +373,8 @@ function runCompare(opts) {
     throw new UsageError('the scores are out of range for double precision; rescale them');
   }
   if (v.needed !== null && !(v.needed <= Number.MAX_SAFE_INTEGER)) throw new UsageError('--target is too small for this spread: the run count is too large to compute');
-  if (opts.json) console.log(JSON.stringify(v, null, 2));
-  else console.log(compareText(v, sa, sb));
+  if (opts.json) say(JSON.stringify(v, null, 2));
+  else say(compareText(v, sa, sb));
 
   if (!opts.gate) return EXIT_OK;
   if (v.verdict === 'regressed') return EXIT_REGRESSED;
@@ -433,7 +481,7 @@ function runPower(opts) {
   if (!(needed <= Number.MAX_SAFE_INTEGER)) throw new UsageError('--target is too small for this spread: the run count is too large to compute');
   const design = paired ? 'paired' : 'welch';
   if (opts.json) {
-    console.log(JSON.stringify({ design, target, spread, needed, nBaseline, nVariant, constantArm }, null, 2));
+    say(JSON.stringify({ design, target, spread, needed, nBaseline, nVariant, constantArm }, null, 2));
     return EXIT_OK;
   }
   const unit = paired ? 'items' : 'runs per arm';
@@ -452,7 +500,7 @@ function runPower(opts) {
         : 'check which before trusting this number.',
     );
   }
-  console.log(lines.join('\n'));
+  say(lines.join('\n'));
   return EXIT_OK;
 }
 
@@ -514,8 +562,8 @@ function attachNegativeValues(argv) {
 export function main(argv) {
   try {
     return run(argv);
-  } catch {
-    console.error(INTERNAL_ERROR);
+  } catch (err) {
+    console.error(err instanceof OutputError ? `eval-kit: ${err.message}` : INTERNAL_ERROR);
     return EXIT_USAGE;
   }
 }
@@ -567,11 +615,11 @@ function run(argv) {
   }
   const { values: opts, positionals } = parsed;
   if (opts.version) {
-    console.log(VERSION);
+    say(VERSION);
     return EXIT_OK;
   }
   if (opts.help || positionals.length === 0) {
-    console.log(HELP);
+    say(HELP);
     return opts.help ? EXIT_OK : EXIT_USAGE;
   }
   try {

@@ -196,13 +196,23 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
 |---|---|
 | 0 | `improved` or `no_change` with spread in both arms (and every run without `--gate`) |
 | 1 | `regressed`, constant arm or not |
-| 2 | Usage or input error. Also an internal error: one line saying it is a bug in eval-kit, not in the input |
+| 2 | Usage or input error. Also an internal error: one line saying it is a bug in eval-kit, not in the input. Also a failed write of the output, whatever the verdict |
 | 3 | `cant_tell`: not enough data to call it either way. Also `improved` or `no_change` with a constant arm (`constantArm` set) |
 
 A separate code for "can't tell yet" lets a pipeline hold a merge for more runs instead of
 reading an underpowered result as a pass or a fail. A constant arm holds the merge the same
 way: the text output says to check whether it is a ceiling or a broken harness before
 trusting the verdict, and a gate cannot check.
+
+When a write to stdout fails (a full disk, a read-only descriptor), the CLI exits 2 whatever
+the verdict and says why on stderr, such as `eval-kit: cannot write stdout: No space left on
+device`. Whatever reached stdout is cut short; do not read it. (Python cannot report stdout
+opened on a directory, `1<dir`: the interpreter exits 1 before eval-kit starts.) Neither CLI
+calls fsync, so an
+error that a network file system reports only when the file is closed goes unseen. A reader
+that leaves early (`eval-kit ... | head`) is not a failed write: the rest of the output is
+dropped, nothing is printed and the verdict's code stands, since that code is the gate's
+answer. The same goes for stdout closed with `>&-`.
 
 ## API parity
 
