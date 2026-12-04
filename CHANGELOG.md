@@ -6,6 +6,25 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `exactSum` (JS) and `exact_sum` (Python): the correctly rounded sum of an array. Python's is
+  `math.fsum` and JS's is a port of it, so both give the same float. Where a partial sum passes
+  the largest double, where `math.fsum` raises, both sum exactly and round once: the sum, or the
+  infinity it rounds to.
+
+### Changed
+
+- A paired comparison now names a constant arm (`constantArm`) and warns about it, as Welch
+  does, so `compare --gate` exits 3 there unless the verdict is `regressed`. It exited 0 before:
+  the reason to hold, a ceiling or a broken harness the gate cannot tell apart, does not depend
+  on the design. dz stays a number. `power` names a constant arm of a paired pilot the same way.
+  Two paired arms each constant up to rounding are `cant_tell` (reason `zero_spread`), as the
+  README says, even when rounding leaves their differences a tiny spread; that was a verdict.
+- The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
+  the PyPI files against the same list. CI pins uv and requires every CI job, including the
+  dependency floor, through one `ci-ok` check.
+
 ### Fixed
 
 - When stdout could not take the output, both CLIs dropped it and kept the verdict's exit code.
@@ -17,6 +36,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `eval-kit: cannot write stdout: No space left on device`. A reader that leaves early
   (`eval-kit ... | head`) still keeps the verdict's code and prints nothing, as in 0.3.0, and so
   does stdout closed with `>&-`.
+- The text output no longer prints a real spread under 0.005 as `0.00`, which read as the
+  zero-spread case. `compare`'s `spread` line and `power`'s std or sd of differences now show
+  two significant digits there (`4.5e-3`), the same in both CLIs. Zero still prints `0.00`.
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
   them. JS read a dash inside a short-flag cluster (`-h-`) as the end of the options and printed
   help; both now say `unknown option: --` and exit 2. Python took a dash and a non-ASCII digit
@@ -31,6 +53,32 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `/dev/stdin`, Python scored whatever the pipe already held, or printed its internal-error line
   when the pipe was empty. It now stops with `cannot read stdin: EAGAIN` (or the path it was
   given) and exit 2, as JS does.
+- JS's t critical value, which every CI bound and power figure uses, stopped bisecting once its
+  bracket was 1e-12 wide, which left it up to about 4e-12 from scipy. It now bisects until the
+  bracket cannot shrink, and from df 250 rather than 1e5 uses its high-df series, with one more
+  term. For df 1 and up it is within a few 1e-14 of the exact value, and within about 3e-15
+  past df 250. That narrows the band where a value near a threshold can get a different verdict
+  from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off.
+- The two CLIs could print different last digits from scores of about 4e6 up: a mean of
+  4276460.52 from JS against 4276460.51 from Python, and a shift, spread or dz a cent apart.
+  numpy sums pairwise and JS summed left to right. Every sum of scores is now exact in both, so
+  the mean, std, shift, spread, effect size, t and df are the same float in both bindings.
+- `spread` from `verdict()` and `compare --json` could differ in the last bit, from `Math.hypot`
+  against `math.hypot`: `[47, 50, 53]` against `[49, 52, 55]` gave 3 from JS and
+  2.9999999999999996 from Python. Both now pool the two stds as `power` does for a two-arm
+  pilot, so `compare` and `power` report the same spread from the same files.
+- Welch's df, se and t could differ in the last bit: Python squared with `** 2`, which goes
+  through C `pow`. Both bindings now multiply.
+- A mean whose scores sum past the largest double, such as that of `[0, 1e308, 1e308]`, is no
+  longer infinite: both bindings take it as the exact sum of each score / n.
+- Python's `paired_t_test` takes t and p from those exact sums, as JS does, instead of
+  `scipy.stats.ttest_rel`. The cross-validation suite still holds both to `ttest_rel`.
+- `tCritical` and `t_critical` were wrong at very small df, which no CLI reaches. JS stopped
+  near 1.3e154 below about df 0.0086, where squaring t overflowed, and returned a tiny value at
+  subnormal df. Python's came from scipy, which stops at 1e100 below about df 0.013 (scipy
+  1.13) or near 1e152 below about df 0.0085 (scipy 1.18). Below df 0.02 both bindings now
+  invert the leading term of the t tail the same way, and return Infinity below about df
+  0.0042, where the quantile passes the largest double.
 
 ## [0.3.0] - 2026-12-02
 

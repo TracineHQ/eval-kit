@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import sys
 from dataclasses import asdict
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -22,6 +24,7 @@ from eval_kit.cli import JSON_KEYS, main
 from eval_kit.stats import (
     approx_p_value,
     descriptive_stats,
+    exact_sum,
     p_value,
     paired_t_test,
     required_n,
@@ -191,6 +194,89 @@ def test_descriptive_stats_and_welch_t_test_take_the_plain_mean_when_scores_are_
         assert math.isnan(r.t) and math.isnan(r.p)
 
 
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+def test_descriptive_stats_takes_the_mean_as_the_sum_of_score_over_n_when_the_sums_overflow():
+    # Regression: a partial sum of the deviations, and of the scores, passes
+    # DBL_MAX here (math.fsum raises), though the mean is in range, and the
+    # first four came out infinite. [1e308, 1e308] has been exact since the
+    # mean was centered on the first score; 0.2.0's plain mean overflowed there.
+    big = sys.float_info.max
+    for values, mean in [
+        ([1e308, 1e308, -1e308, -1e308], 0.0),
+        ([-1e308, -1e308, 1e308, 1e308], 0.0),
+        ([0, 1e308, 1e308], 2 * (1e308 / 3)),
+        ([0, big, big], 2 * (big / 3)),
+        ([1e308, 1e308], 1e308),
+    ]:
+        s = descriptive_stats(values)
+        assert s is not None
+        assert s.mean == mean, values
+
+
+# Hard sums and the float exact_sum (math.fsum) gives for each. The
+# cross-validation suite holds the JS sum to this one on the same inputs.
+EXACT_SUMS = [
+    ("empty", [], 0.0),
+    ("negative zero", [-0.0], 0.0),
+    ("0.1 + 0.2 + 0.3, 0.6000000000000001 summed left to right", [0.1, 0.2, 0.3], 0.6),
+    ("ten tenths", [0.1] * 10, 1.0),
+    ("cancellation", [1, 1e100, 1, -1e100], 2.0),
+    ("cancellation at 1e16", [1e16, 1, -1e16], 1.0),
+    ("half to even across partials", [1e-16, 1, 1e16], 1e16 + 2),
+    ("1e308 mix", [1e308, -1e308, 1e308], 1e308),
+    ("1e308 mix whose partial sum overflows", [1e308, 1e308, -1e308, -1e308], 0.0),
+    (
+        "DBL_MAX mix whose partial sum overflows",
+        [sys.float_info.max, sys.float_info.max, -sys.float_info.max],
+        sys.float_info.max,
+    ),
+    ("overflow", [1e308, 1e308], math.inf),
+    ("negative overflow", [-1e308, -1e308], -math.inf),
+    ("a subnormal left once overflowing terms cancel", [1e308, 1e308, -1e308, -1e308, 5e-324], 5e-324),
+    ("a negative subnormal left once overflowing terms cancel", [-1e308, -1e308, 1e308, 1e308, -5e-324], -5e-324),
+    ("DBL_MAX plus half its ulp, which ties to infinity", [sys.float_info.max, 2.0**970], math.inf),
+    ("DBL_MAX plus half its ulp, less DBL_MAX", [sys.float_info.max, 2.0**970, -sys.float_info.max], 2.0**970),
+    (
+        "a tie after an overflow, rounded down to even",
+        [*([sys.float_info.max] * 2), *([-sys.float_info.max] * 2), 1, 2.0**-53],
+        1.0,
+    ),
+    (
+        "a tie after an overflow, rounded up to even",
+        [*([sys.float_info.max] * 2), *([-sys.float_info.max] * 2), 1 + 2.0**-52, 2.0**-53],
+        1 + 2.0**-51,
+    ),
+    ("an infinity after an overflowing partial sum", [1e308, 1e308, -math.inf], -math.inf),
+    ("NaN after an overflowing partial sum", [1e308, 1e308, math.nan], math.nan),
+    ("subnormals", [5e-324, 5e-324, 5e-324], 1.5e-323),
+    ("a subnormal left by cancellation", [1, 1e-320, -1], 1e-320),
+    ("the smallest normal less a subnormal", [2.2250738585072014e-308, -5e-324], 2.225073858507201e-308),
+    ("an infinity", [math.inf, 1], math.inf),
+    ("infinities of both signs", [math.inf, -math.inf], math.nan),
+    ("NaN", [1, math.nan], math.nan),
+]
+
+
+def test_exact_sum_gives_the_correctly_rounded_sum_on_hard_cases():
+    for label, values, expected in EXACT_SUMS:
+        got = exact_sum(values)
+        assert got == expected or (math.isnan(got) and math.isnan(expected)), label
+        assert math.copysign(1, got) == math.copysign(1, expected) or math.isnan(got), label
+
+
+def test_exact_sum_matches_an_exact_fraction_sum_on_random_mixed_magnitudes():
+    # Each value is m * 2^k with |m| < 2^53, so Fraction sums it exactly and
+    # float() of that rounds once, half to even.
+    rng = random.Random(12345)
+    for _ in range(500):
+        terms = [(rng.randrange(-(2**53) + 1, 2**53), rng.randrange(-100, 100)) for _ in range(rng.randint(1, 40))]
+        # Some cancellation: half the time, repeat a term with the opposite sign.
+        if rng.random() < 0.5:
+            terms.append((-terms[0][0], terms[0][1]))
+        values = [math.ldexp(m, k) for m, k in terms]
+        assert exact_sum(values) == float(sum(Fraction(v) for v in values)), values
+
+
 def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():
     # scipy.stats.ttest_ind([80,81,82,83,84], [70,60,80,50,90], equal_var=False)
     r = welch_t_test([80, 81, 82, 83, 84], [70, 60, 80, 50, 90])
@@ -198,6 +284,14 @@ def test_welch_t_test_pins_t_df_and_p_at_unequal_variances():
     assert r.t == pytest.approx(1.6886341073527005, abs=1e-12)
     assert r.df == pytest.approx(4.07999200079992, abs=1e-12)
     assert r.p == pytest.approx(0.16515649717911493, abs=1e-12)
+
+
+def test_welch_t_test_squares_by_multiplying_as_js_does():
+    # Regression: ** 2 goes through C pow, which gave df 3.951127071973703
+    # here; x * x gives the ...704 both bindings now share.
+    r = welch_t_test([88, 55, 82], [65, 63, 30])
+    assert r is not None
+    assert r.df == 3.951127071973704
 
 
 # ---------------------------------------------------------------------------
@@ -455,6 +549,27 @@ def test_t_critical_matches_scipy_at_integer_fractional_and_large_df():
     assert t_critical(1000) == pytest.approx(1.9623390808264078, abs=1e-9)
 
 
+def test_t_critical_finds_the_quantile_below_df_0_02():
+    # Two independently built Decimal references agree on these; scipy's inverse fails below about
+    # df 0.013. Holding the value just below the switch to 1e-13 pins the series through
+    # its a^8 term.
+    assert t_critical(0.019999999999999997) == pytest.approx(8.026113906397507e63, rel=1e-13)
+    assert t_critical(0.008) == pytest.approx(1.9084681959631213e161, rel=1e-13)
+    assert t_critical(0.005) == pytest.approx(5.6930352325670096e258, rel=1e-13)
+    assert t_critical(0.0043) == pytest.approx(1.2066604060334155e301, rel=1e-13)
+
+
+def test_t_critical_meets_scipy_where_it_switches_to_the_small_df_expansion():
+    assert t_critical(0.019999999999999997) == pytest.approx(t_critical(0.02), rel=1e-12)
+
+
+def test_t_critical_returns_inf_where_the_quantile_passes_the_largest_double():
+    assert t_critical(0.004200348367595723) == math.inf
+    assert math.isfinite(t_critical(0.004200348367595724))
+    assert t_critical(1e-320) == math.inf
+    assert t_critical(5e-324) == math.inf
+
+
 def test_t_critical_holds_scipy_to_1e_15_past_df_1e5():
     assert t_critical(3206010) == pytest.approx(1.9599647244853784, abs=1e-15)
     assert t_critical(1e8) == pytest.approx(1.9599640082627663, abs=1e-15)
@@ -519,6 +634,31 @@ def test_verdict_tests_one_constant_arm_and_names_it():
     assert verdict(BASE, [x + 1 for x in BASE], 3).constant_arm is None
 
 
+def test_verdict_names_a_constant_paired_arm_and_keeps_dz():
+    # Paired differences still have spread when just one arm is constant.
+    base = [0.5] * 5
+    vari = [0.78, 0.81, 0.73, 0.79, 0.76]
+    up = verdict(base, vari, 0.05, paired=True)
+    assert (up.verdict, up.constant_arm, up.effect_name) == ("improved", "baseline", "dz")
+    assert up.effect is not None and math.isfinite(up.effect) and up.effect > 0
+    down = verdict(vari, base, 0.05, paired=True)
+    assert (down.verdict, down.constant_arm, down.effect_name) == ("regressed", "variant", "dz")
+    assert down.effect is not None and math.isfinite(down.effect) and down.effect > 0
+    flat = verdict(base, [0.75] * 5, 0.05, paired=True)
+    assert (flat.verdict, flat.reason, flat.constant_arm, flat.effect) == ("cant_tell", "zero_spread", None, None)
+    assert verdict([0.3, 0.3, 0.1 + 0.2], [0.4, 0.5, 0.6], 0.05, paired=True).constant_arm == "baseline"
+    # Both arms constant up to rounding: the differences keep a rounding-sized
+    # spread, which is no spread either.
+    dust = verdict([1, 1.0000000000000011], [1.0000000000000011, 1], 1e-13, paired=True)
+    assert (dust.verdict, dust.reason, dust.constant_arm, dust.spread, dust.effect) == (
+        "cant_tell",
+        "zero_spread",
+        None,
+        0,
+        None,
+    )
+
+
 def test_verdict_reports_the_effect_as_none_when_there_is_no_spread_to_scale_it_by():
     # Regression: 0.1.x reported Glass's delta sentinel, 99 (or 0), as the effect.
     base = verdict([0.8, 0.8, 0.8, 0.8, 0.8], [0.84, 0.79, 0.86, 0.83, 0.81], 0.03)
@@ -570,6 +710,10 @@ def test_verdict_reports_the_spread_it_sized_from():
     vari = [83.9, 81.2, 86.0, 84.7]
     pooled = math.sqrt((descriptive_stats(BASE[:4]).std ** 2 + descriptive_stats(vari).std ** 2) / 2)
     assert verdict(BASE[:4], vari, 3).spread == pytest.approx(pooled, abs=1e-12)
+    # The same float steps as JS and the CLI's pooled std. Regression: from
+    # math.hypot(3, 3) / sqrt(2) this was 2.9999999999999996, and from JS's
+    # Math.hypot 3.
+    assert verdict([47, 50, 53], [49, 52, 55], 1).spread == 3
     # No spread is measured, not undefined: 0, not None.
     assert verdict([80, 80, 80], [85, 85, 85], 3).spread == 0
     assert verdict([0.85, 0.65, 0.95, 0.75, 0.55], [0.8, 0.6, 0.9, 0.7, 0.5], 0.1, paired=True).spread == 0
@@ -736,6 +880,16 @@ PILOT_BASE = [80.1, 82.4, 79.0, 83.5]
 PILOT_VARI = [83.9, 81.2, 86.0, 84.7]
 
 
+def test_cli_small_nonzero_paired_spread_stays_visible(cli, score_file):
+    # Mirrored in js/test/stats.test.mjs.
+    base = score_file({"a": 0.70, "b": 0.75, "c": 0.80, "d": 0.72, "e": 0.78})
+    vari = score_file({"a": 0.73, "b": 0.78, "c": 0.84, "d": 0.75, "e": 0.81})
+    for command in ("compare", "power"):
+        code, out, err = cli(command, "--baseline", base, "--variant", vari, "--target", "0.03")
+        assert code == 0, err
+        assert "4.5e-3" in out
+
+
 def test_cli_power_sizes_two_arrays_as_independent_runs_from_the_pooled_std(cli, cli_json, score_file):
     # Regression: 0.1.0 paired two arrays by index, answered in items, and
     # refused unequal lengths with a --paired error nobody had asked for.
@@ -813,6 +967,20 @@ def test_cli_power_warns_when_there_is_no_spread_to_size_from(cli, cli_json, sco
         "Every baseline run scored the same (0.80). That is a ceiling or a broken harness;",
         "check which before trusting this number.",
     ]
+    _, out, _ = cli(
+        "power",
+        "--baseline",
+        score_file([0.5] * 5),
+        "--variant",
+        score_file([0.78, 0.81, 0.73, 0.79, 0.76]),
+        "--target",
+        "0.05",
+        "--paired",
+    )
+    assert out.rstrip().split("\n")[1:] == [
+        "Every baseline item scored the same (0.50). That is a ceiling or a broken harness;",
+        "check which before trusting this number.",
+    ]
     # --json prints no warning; spread 0 is the signal there.
     assert cli_json("power", "--std", "0", "--target", "3") == {
         "design": "welch",
@@ -823,6 +991,42 @@ def test_cli_power_warns_when_there_is_no_spread_to_size_from(cli, cli_json, sco
         "nVariant": None,
         "constantArm": None,
     }
+    assert (
+        cli_json(
+            "power",
+            "--baseline",
+            score_file([0.5] * 5),
+            "--variant",
+            score_file([0.78, 0.81, 0.73, 0.79, 0.76]),
+            "--target",
+            "0.05",
+            "--paired",
+        )["constantArm"]
+        == "baseline"
+    )
+    # Constant up to rounding counts as constant, as in verdict().
+    near = cli_json(
+        "power",
+        "--baseline",
+        score_file([0.3, 0.3, 0.1 + 0.2]),
+        "--variant",
+        score_file([0.78, 0.81, 0.73]),
+        "--target",
+        "0.05",
+        "--paired",
+    )
+    assert near["constantArm"] == "baseline"
+    dust = cli_json(
+        "power",
+        "--baseline",
+        score_file([1, 1.0000000000000011]),
+        "--variant",
+        score_file([1.0000000000000011, 1]),
+        "--target",
+        "1e-13",
+        "--paired",
+    )
+    assert (dust["spread"], dust["needed"], dust["constantArm"]) == (0, 2, None)
 
 
 def test_cli_power_refuses_a_lone_object_pilot(cli, cli_json, score_file):

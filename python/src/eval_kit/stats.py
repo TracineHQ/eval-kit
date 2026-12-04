@@ -30,7 +30,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import ceil, copysign, hypot, inf, isfinite, sqrt
+from fractions import Fraction
+from math import ceil, copysign, exp, fsum, inf, isfinite, log, nan, sqrt
 from typing import Literal
 
 import numpy as np
@@ -110,14 +111,72 @@ class PairedResult:
     n: int
 
 
+# Below this df, t_critical inverts the leading term of the t tail, as JS's tCritical does.
+SMALL_DF = 0.02
+# zeta(n) for n = 2..9, and ln 20 = -ln(0.05), for _small_df_t_critical.
+_ZETA = (
+    0.0, 0.0, 1.6449340668482264, 1.2020569031595942, 1.0823232337111381, 1.03692775514337,
+    1.0173430619844492, 1.008349277381923, 1.0040773561979444, 1.0020083928260821,
+)  # fmt: skip
+_LN_2 = 0.6931471805599453
+_LN_20 = 2.995732273553991
+
+
+def _small_df_t_critical(df: float) -> float:
+    """Below df 0.02, the same inversion of the t tail's leading term as JS's
+    smallDfTCritical, whose comment derives it. scipy's inverse fails further down: it
+    stops at 1e100 below about df 0.013 (scipy 1.13) or near 1e152 below df 0.0085 (1.18)."""
+    # The exact quantile passes the largest double between this df and the double below it.
+    if df < 0.004200348367595724:
+        return inf
+    a = df / 2
+    terms = 0.0
+    for n in range(9, 1, -1):
+        terms = (terms + (-1 if n % 2 else 1) * (2 - 2**n) * _ZETA[n] / n) * a
+    log_a_beta = 2 * a * _LN_2 + terms * a
+    try:
+        return exp((_LN_20 - log_a_beta) / df + log(df) / 2)
+    except OverflowError:  # math.exp raises where JS's Math.exp gives Infinity
+        return inf
+
+
 def t_critical(df: float) -> float:
     """t-critical value for 95% CI (two-tailed, alpha=0.05).
 
-    Uses scipy's inverse t-CDF, whose precision varies by scipy version.
+    Below df 0.02 it inverts the t tail's leading term, as JS does; elsewhere it is
+    scipy's inverse t-CDF, whose precision varies by scipy version.
     """
     if df <= 0:
         return 0.0
+    if df < SMALL_DF:
+        return _small_df_t_critical(df)
     return float(sp.t.ppf(0.975, df))
+
+
+def exact_sum(values: Sequence[float]) -> float:
+    """The sum of values, correctly rounded: math.fsum. The JS binding's
+    exactSum ports the same algorithm, so both give the same float. A pairwise
+    or running sum can differ from it in the last bit, which at scores near
+    4e6 is the last digit the CLI prints.
+
+    NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
+    Where a partial sum passes DBL_MAX (fsum raises there too), it sums the
+    values again as fractions, which is exact, and rounds once: the sum, or
+    the infinity it rounds to.
+    """
+    try:
+        return fsum(values)
+    except OverflowError:
+        special = [v for v in values if not isfinite(v)]
+        if special:
+            return float(sum(special))  # as IEEE adds them: NaN, or an infinity
+        total = sum(map(Fraction, values), Fraction(0))
+        try:
+            return float(total)  # int / int, correctly rounded
+        except OverflowError:
+            return inf if total > 0 else -inf
+    except ValueError:
+        return nan
 
 
 def descriptive_stats(values: Sequence[float]) -> Stats | None:
@@ -137,19 +196,23 @@ def descriptive_stats(values: Sequence[float]) -> Stats | None:
     # Sum deviations from the first value: a constant array's mean is then that
     # value exactly, whatever n. A plain mean drifts by an ulp with n, so two
     # arms at the same 0.1 would differ by 1e-17 and read as significant.
-    # Scores more than DBL_MAX apart overflow those deviations; take the plain
-    # mean there, and the std of the scores themselves.
+    # Scores more than DBL_MAX apart overflow those deviations, and huge ones
+    # their sum; take the mean there as the sum of each score / n, which cannot
+    # overflow, and deviations from it. Every sum is exact_sum, as in JS.
+    v0 = float(arr[0])
     with np.errstate(over="ignore", invalid="ignore"):
-        dev = arr - arr[0]
-        mean = float(arr[0]) + float(dev.mean())
-    if not isfinite(mean):
-        mean = float(arr.mean())
-        dev = arr
+        offset = exact_sum((arr - v0).tolist()) / n
+        if not isfinite(v0 + offset):
+            v0 = 0.0
+            offset = exact_sum((arr / n).tolist())
+        dev = arr - v0 - offset
+        squares = (dev * dev).tolist()
+    mean = v0 + offset
     # Identical values have zero spread, up to floating-point dust (0.1 + 0.2
     # vs 0.3); don't let rounding say otherwise.
     lo, hi = float(arr.min()), float(arr.max())
     flat = hi - lo <= 8 * np.finfo(float).eps * max(abs(lo), abs(hi))
-    std = float(dev.std(ddof=1)) if n > 1 and not flat else 0.0
+    std = sqrt(exact_sum(squares) / (n - 1)) if n > 1 and not flat else 0.0
     cv = (std / abs(mean)) * 100 if mean != 0 else 0.0
     se = std / sqrt(n) if n > 1 else 0.0
     t = t_critical(n - 1) if n > 1 else 0.0
@@ -210,9 +273,12 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
 
     # Squared standard errors in units of the larger std, so spreads near
     # 1e-100 or 1e+100 don't underflow or overflow when squared again for df.
+    # Squares multiply: ** 2 goes through C pow, which can round differently
+    # from JS.
     scale = max(sa.std, sb.std)
-    u_a = (sa.std / scale) ** 2 / sa.n if scale > 0 else 0.0
-    u_b = (sb.std / scale) ** 2 / sb.n if scale > 0 else 0.0
+    r_a = sa.std / scale if scale > 0 else 0.0
+    r_b = sb.std / scale if scale > 0 else 0.0
+    u_a, u_b = r_a * r_a / sa.n, r_b * r_b / sb.n
     se = scale * sqrt(u_a + u_b)
 
     # Zero-variance short circuit. scipy gives t = +-inf with the sign of diff
@@ -233,7 +299,7 @@ def welch_t_test(a: Sequence[float], b: Sequence[float]) -> WelchResult | None:
     # scipy.stats.ttest_ind squares variances directly, and near 1e-100 that
     # underflows to a silent df = 1; the cross-validation suite still holds
     # this to ttest_ind on ordinary data.
-    df = (u_a + u_b) ** 2 / (u_a**2 / (sa.n - 1) + u_b**2 / (sb.n - 1))
+    df = (u_a + u_b) * (u_a + u_b) / (u_a * u_a / (sa.n - 1) + u_b * u_b / (sb.n - 1))
     t = diff / se
     p = p_value(abs(t), df)
     return WelchResult(
@@ -254,7 +320,9 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
     item difficulty, so it detects a shift with far fewer items than an
     unpaired test. For independent full runs, use welch_t_test.
 
-    Uses scipy.stats.ttest_rel for t and p. Effect size is Cohen's dz
+    t is the mean difference over its standard error, both from exact sums
+    as in JS, and p comes from scipy's t distribution; the cross-validation
+    suite holds both to scipy.stats.ttest_rel. Effect size is Cohen's dz
     (|mean difference| / std of differences), with sentinel 99 when every
     difference is identical and nonzero (0 when the arms are identical),
     with p 0 (or 1). verdict() reports dz, p and the CI as None there
@@ -288,11 +356,11 @@ def paired_t_test(a: Sequence[float], b: Sequence[float]) -> PairedResult | None
             n=d.n,
         )
 
-    result = sp.ttest_rel(a, b)
+    t = d.mean / d.se
     return PairedResult(
-        t=float(result.statistic),
+        t=t,
         df=df,
-        p=float(result.pvalue),
+        p=p_value(abs(t), df),
         diff=d.mean,
         se=d.se,
         dz=abs(d.mean) / d.std,
@@ -417,6 +485,19 @@ def required_n_paired(sd_diff: float, delta: float) -> float:
     )
 
 
+def _root_sum_squares(a: float, b: float, k: float = 1.0) -> float:
+    """sqrt((a^2 + b^2) / k) for spreads a, b >= 0, scaled by the larger so
+    tiny or huge spreads neither underflow nor overflow when squared. Not
+    math.hypot: it and JS's Math.hypot can differ in the last bit, where these
+    steps are the same in both bindings. k = 2 is the CLI's pooled std, to
+    the bit."""
+    scale = max(a, b)
+    if scale == 0 or scale == inf:
+        return scale
+    x, y = a / scale, b / scale
+    return scale * sqrt((x * x + y * y) / k)
+
+
 def _resolving_n(se1: float, df_of: Callable[[int], float], target: float) -> float:
     """Smallest n (runs per arm, or items) at which the 95% CI half-width, at
     the spread seen so far, is under half the target. A CI that narrow cannot
@@ -469,9 +550,11 @@ def verdict(
 
     What the data cannot define is None, not a placeholder. effect is None
     with no spread to scale it by: reason zero_spread (either design), or a
-    constant baseline under Glass's delta. A constant variant leaves the
-    baseline std as the scale, so effect stays a number there. ci_lo, ci_hi
-    and p are None for reason zero_spread. The low-level welch_t_test and
+    constant baseline under Glass's delta (Welch only). In a paired design,
+    dz still has the differences as its scale when one arm is constant.
+    constant_arm names either constant arm when the comparison has spread;
+    it stays None for zero_spread. ci_lo, ci_hi and p are None for reason
+    zero_spread. The low-level welch_t_test and
     paired_t_test keep their 99 / 0 sentinels.
 
     Returns None for invalid input: fewer than 2 values per arm, mismatched
@@ -497,14 +580,25 @@ def verdict(
     needed: float | None
     constant_arm: Literal["baseline", "variant"] | None = None
     if isinstance(r, PairedResult):
-        effect, effect_name, flat = r.dz, "dz", r.sd_diff == 0
-        spread = r.sd_diff
+        baseline_stats = descriptive_stats(baseline)
+        variant_stats = descriptive_stats(variant)
+        assert baseline_stats is not None and variant_stats is not None
+        # Two arms constant only up to rounding can leave the differences a
+        # rounding-sized spread; that is no spread either.
+        both_flat = baseline_stats.std == 0 and variant_stats.std == 0
+        effect, effect_name, flat = r.dz, "dz", r.sd_diff == 0 or both_flat
+        spread = 0.0 if flat else r.sd_diff
+        if not flat:
+            if baseline_stats.std == 0:
+                constant_arm = "baseline"
+            elif variant_stats.std == 0:
+                constant_arm = "variant"
         needed = None if flat else _resolving_n(r.sd_diff, lambda n: n - 1, target)
     else:
         variant_stats = descriptive_stats(variant)
         assert variant_stats is not None
         effect, effect_name = r.glass_d, "glassD"
-        spread = hypot(r.baseline_std, variant_stats.std) / sqrt(2)
+        spread = _root_sum_squares(r.baseline_std, variant_stats.std, 2)
         # No spread anywhere to test against: almost always a broken harness.
         # One constant arm is fine for Welch (a ceiling, or a harness to
         # check), so the verdict stands and constant_arm names it.
@@ -518,7 +612,7 @@ def verdict(
         # 1 + 2 / (r + 1/r) so no spread, however tiny or huge, gives 0/0.
         needed = None
         if not flat:
-            se1 = hypot(r.baseline_std, variant_stats.std)
+            se1 = _root_sum_squares(r.baseline_std, variant_stats.std)
             if constant_arm:
                 # One constant arm: the ratio is 0 or inf, and df is n - 1.
                 needed = _resolving_n(se1, lambda n: n - 1, target)
@@ -543,7 +637,7 @@ def verdict(
         result, reason = "cant_tell", "underpowered"
 
     # None, not the t-tests' sentinels, for what this data cannot define.
-    no_effect = flat or constant_arm == "baseline"
+    no_effect = flat or (not paired and constant_arm == "baseline")
     return VerdictResult(
         verdict=result,  # type: ignore[arg-type]
         reason=reason,  # type: ignore[arg-type]

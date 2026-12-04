@@ -15,6 +15,7 @@ import {
   approxPValue,
   tCritical,
   verdict,
+  exactSum,
 } from '../lib/stats.mjs';
 
 // ---------------------------------------------------------------------------
@@ -175,12 +176,84 @@ test('stats() and welchTTest() take the plain mean when scores are more than DBL
   }
 });
 
+test('stats() takes the mean as the sum of score / n when the sums overflow', () => {
+  // Regression: a partial sum of the deviations, and of the scores, passes
+  // DBL_MAX here (math.fsum raises), though the mean is in range, and the
+  // first four came out infinite. [1e308, 1e308] has been exact since the
+  // mean was centered on the first score; 0.2.0's plain mean overflowed there.
+  assert.equal(stats([1e308, 1e308, -1e308, -1e308]).mean, 0);
+  assert.equal(stats([-1e308, -1e308, 1e308, 1e308]).mean, 0);
+  assert.equal(stats([0, 1e308, 1e308]).mean, 2 * (1e308 / 3));
+  assert.equal(stats([0, Number.MAX_VALUE, Number.MAX_VALUE]).mean, 2 * (Number.MAX_VALUE / 3));
+  assert.equal(stats([1e308, 1e308]).mean, 1e308);
+});
+
+// Hard sums and the float Python's exact_sum (math.fsum) gives for each. The
+// cross-validation suite holds the JS sum to Python's on the same inputs.
+const EXACT_SUMS = [
+  ['empty', [], 0],
+  ['negative zero', [-0], 0],
+  ['0.1 + 0.2 + 0.3, 0.6000000000000001 summed left to right', [0.1, 0.2, 0.3], 0.6],
+  ['ten tenths', Array(10).fill(0.1), 1],
+  ['cancellation', [1, 1e100, 1, -1e100], 2],
+  ['cancellation at 1e16', [1e16, 1, -1e16], 1],
+  ['half to even across partials', [1e-16, 1, 1e16], 1e16 + 2],
+  ['1e308 mix', [1e308, -1e308, 1e308], 1e308],
+  ['1e308 mix whose partial sum overflows', [1e308, 1e308, -1e308, -1e308], 0],
+  ['DBL_MAX mix whose partial sum overflows', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE], Number.MAX_VALUE],
+  ['overflow', [1e308, 1e308], Infinity],
+  ['negative overflow', [-1e308, -1e308], -Infinity],
+  ['a subnormal left once overflowing terms cancel', [1e308, 1e308, -1e308, -1e308, 5e-324], 5e-324],
+  ['a negative subnormal left once overflowing terms cancel', [-1e308, -1e308, 1e308, 1e308, -5e-324], -5e-324],
+  ['DBL_MAX plus half its ulp, which ties to infinity', [Number.MAX_VALUE, 2 ** 970], Infinity],
+  ['DBL_MAX plus half its ulp, less DBL_MAX', [Number.MAX_VALUE, 2 ** 970, -Number.MAX_VALUE], 2 ** 970],
+  ['a tie after an overflow, rounded down to even', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE, 1, 2 ** -53], 1],
+  ['a tie after an overflow, rounded up to even', [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE, 1 + 2 ** -52, 2 ** -53], 1 + 2 ** -51],
+  ['an infinity after an overflowing partial sum', [1e308, 1e308, -Infinity], -Infinity],
+  ['NaN after an overflowing partial sum', [1e308, 1e308, NaN], NaN],
+  ['subnormals', [5e-324, 5e-324, 5e-324], 1.5e-323],
+  ['a subnormal left by cancellation', [1, 1e-320, -1], 1e-320],
+  ['the smallest normal less a subnormal', [2.2250738585072014e-308, -5e-324], 2.225073858507201e-308],
+  ['an infinity', [Infinity, 1], Infinity],
+  ['infinities of both signs', [Infinity, -Infinity], NaN],
+  ['NaN', [1, NaN], NaN],
+];
+
+test('exactSum() gives the correctly rounded sum on hard cases', () => {
+  for (const [label, values, expected] of EXACT_SUMS) assert.equal(exactSum(values), expected, label);
+});
+
+test('exactSum() matches an exact BigInt sum on random mixed magnitudes', () => {
+  // Each value is m * 2^k with |m| < 2^53, so the true sum is an exact BigInt
+  // in units of 2^kMin, and Number() of it rounds once, half to even.
+  let seed = 12345;
+  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let trial = 0; trial < 500; trial++) {
+    const terms = Array.from({ length: 1 + Math.floor(rand() * 40) }, () => {
+      const m = Math.floor(rand() * 2 ** 26) * 2 ** 27 + Math.floor(rand() * 2 ** 27);
+      return { m: rand() < 0.5 ? -m : m, k: Math.floor(rand() * 200) - 100 };
+    });
+    // Some cancellation: half the time, repeat a term with the opposite sign.
+    if (rand() < 0.5) terms.push({ m: -terms[0].m, k: terms[0].k });
+    const kMin = Math.min(...terms.map((t) => t.k));
+    const exact = terms.reduce((s, t) => s + BigInt(t.m) * 2n ** BigInt(t.k - kMin), 0n);
+    const values = terms.map((t) => t.m * 2 ** t.k);
+    assert.equal(exactSum(values), Number(exact) * 2 ** kMin, JSON.stringify(values));
+  }
+});
+
 test('welchTTest() pins t, df and p at unequal variances', () => {
   // scipy.stats.ttest_ind([80,81,82,83,84], [70,60,80,50,90], equal_var=False)
   const r = welchTTest([80, 81, 82, 83, 84], [70, 60, 80, 50, 90]);
   assert.ok(Math.abs(r.t - 1.6886341073527005) < 1e-12);
   assert.ok(Math.abs(r.df - 4.07999200079992) < 1e-12);
   assert.ok(Math.abs(r.p - 0.16515649717911493) < 1e-12);
+});
+
+test('welchTTest() squares by multiplying, as Python does', () => {
+  // Regression: Python squared with ** 2, which goes through C pow, and got
+  // df 3.951127071973703 here; x * x gives the ...704 both bindings now share.
+  assert.equal(welchTTest([88, 55, 82], [65, 63, 30]).df, 3.951127071973704);
 });
 
 // ---------------------------------------------------------------------------
@@ -426,6 +499,90 @@ test('tCritical() matches scipy at integer, fractional, and large df', () => {
   assert.ok(Math.abs(tCritical(1000) - 1.9623390808264078) < 1e-9);
 });
 
+test('tCritical() finds the quantile below df 0.02, where squaring t used to overflow', () => {
+  // Two independently built Decimal references agree on these; scipy's inverse fails below about
+  // df 0.013. Holding the value just below the switch to 1e-13 pins the series through
+  // its a^8 term.
+  for (const [df, expected] of [
+    [0.019999999999999997, 8.026113906397507e63],
+    [0.008, 1.9084681959631213e161],
+    [0.005, 5.6930352325670096e258],
+    [0.0043, 1.2066604060334155e301],
+  ]) {
+    assert.ok(Math.abs(tCritical(df) / expected - 1) < 1e-13, `df=${df}`);
+  }
+});
+
+test('tCritical() meets its bisection where it switches to the small-df expansion', () => {
+  const below = tCritical(0.019999999999999997);
+  assert.ok(Math.abs(below / tCritical(0.02) - 1) < 1e-12, `${below}`);
+});
+
+test('tCritical() returns Infinity where the quantile passes the largest double', () => {
+  assert.equal(tCritical(0.004200348367595723), Infinity);
+  assert.ok(Number.isFinite(tCritical(0.004200348367595724)));
+  assert.equal(tCritical(1e-320), Infinity);
+  assert.equal(tCritical(Number.MIN_VALUE), Infinity);
+});
+
+test('tCritical() stays within 3e-14 of scipy across the inversion boundary', () => {
+  // scipy 1.18.1's t.ppf(0.975, df). Fixed values, so the check does not depend on the
+  // installed scipy: older scipy (1.13) is itself up to a few 1e-10 off.
+  const cases = [
+    [1, 12.706204736174694],
+    [1.5, 6.016663104427927],
+    [2.25, 3.875480223220667],
+    [3.7, 2.8675207071911895],
+    [30, 2.0422724563012378],
+    [100, 1.983971518523552],
+    [250, 1.9694983934211532],
+    [251, 1.9694602272245434],
+    [500, 1.9647198374673676],
+    [501, 1.9647103221754827],
+    [550, 1.964286550912082],
+    [551, 1.964278689005177],
+    [624, 1.9637729605589156],
+    [1000, 1.9623390808264078],
+    [1e5, 1.9599877075346093],
+    [100001, 1.9599877072973786],
+    [1e8, 1.9599640082627663],
+    [1e300, 1.9599639845400538],
+  ];
+  for (const [df, expected] of cases) {
+    assert.ok(Math.abs(tCritical(df) - expected) <= 3e-14, `df=${df}`);
+  }
+});
+
+test('tCritical() holds a high-precision reference to 4e-15 past the switch to its series', () => {
+  // The exact t quantile rounded to the nearest double, from a 65-digit decimal incomplete
+  // beta and Newton's method, checked against the closed forms at df 1, 2 and 4. A 5% error
+  // in the series' last term is 3.7e-14 at df 251, and bisection at df 259.2 is 1e-14 off,
+  // so this pins the last term and catches the switch moving later.
+  const cases = [
+    [251, 1.9694602272245438],
+    [259.2, 1.9691584237115927],
+    [300, 1.9679030112610871],
+    [400, 1.9659123432294632],
+    [1000, 1.9623390808264085],
+    [10000, 1.9602012398906263],
+  ];
+  for (const [df, exact] of cases) {
+    const err = Math.abs(tCritical(df) - exact);
+    assert.ok(err < 4e-15, `df ${df}: off by ${err}`);
+  }
+});
+
+test('tCritical() decreases across whole-number df', () => {
+  // The true step between whole numbers is at least 2e-9 up to df 2e4, far above pValue's
+  // rounding, which can make it rise by a few 1e-14 between adjacent doubles.
+  let prev = tCritical(1);
+  for (let df = 2; df <= 20000; df++) {
+    const t = tCritical(df);
+    assert.ok(t < prev, `df ${df}: ${t} is not below ${prev}`);
+    prev = t;
+  }
+});
+
 test('tCritical() holds scipy to 1e-15 past df 1e5', () => {
   // Regression: bisection on pValue, which loses about df * eps, was off by
   // about 1e-5 at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15
@@ -506,6 +663,27 @@ test('verdict() tests one constant arm and names it', () => {
   assert.equal(verdict(BASE, BASE.map((x) => x + 1), { target: 3 }).constantArm, null);
 });
 
+test('verdict() names a constant paired arm and keeps dz', () => {
+  // Paired differences still have spread when just one arm is constant.
+  const base = [0.5, 0.5, 0.5, 0.5, 0.5];
+  const vari = [0.78, 0.81, 0.73, 0.79, 0.76];
+  const up = verdict(base, vari, { target: 0.05, paired: true });
+  assert.deepEqual([up.verdict, up.constantArm, up.effectName], ['improved', 'baseline', 'dz']);
+  assert.ok(Number.isFinite(up.effect) && up.effect > 0);
+  const down = verdict(vari, base, { target: 0.05, paired: true });
+  assert.deepEqual([down.verdict, down.constantArm, down.effectName], ['regressed', 'variant', 'dz']);
+  assert.ok(Number.isFinite(down.effect) && down.effect > 0);
+  const flat = verdict(base, [0.75, 0.75, 0.75, 0.75, 0.75], { target: 0.05, paired: true });
+  assert.deepEqual([flat.verdict, flat.reason, flat.constantArm, flat.effect], ['cant_tell', 'zero_spread', null, null]);
+  assert.equal(verdict([0.3, 0.3, 0.1 + 0.2], [0.4, 0.5, 0.6],
+    { target: 0.05, paired: true }).constantArm, 'baseline');
+  // Both arms constant up to rounding: the differences keep a rounding-sized
+  // spread, which is no spread either.
+  const dust = verdict([1, 1.0000000000000011], [1.0000000000000011, 1], { target: 1e-13, paired: true });
+  assert.deepEqual([dust.verdict, dust.reason, dust.constantArm, dust.spread, dust.effect],
+    ['cant_tell', 'zero_spread', null, 0, null]);
+});
+
 test('verdict() reports the effect as null when there is no spread to scale it by', () => {
   // Regression: 0.1.x reported Glass's delta sentinel, 99 (or 0), as the effect.
   const base = verdict([0.8, 0.8, 0.8, 0.8, 0.8], [0.84, 0.79, 0.86, 0.83, 0.81], { target: 0.03 });
@@ -558,6 +736,10 @@ test('verdict() reports the spread it sized from', () => {
   const vari = [83.9, 81.2, 86.0, 84.7];
   const pooled = Math.sqrt((stats(BASE.slice(0, 4)).std ** 2 + stats(vari).std ** 2) / 2);
   assert.ok(Math.abs(verdict(BASE.slice(0, 4), vari, { target: 3 }).spread - pooled) < 1e-12);
+  // The same float steps as Python and the CLI's pooled std. Regression: from
+  // Math.hypot(3, 3) / Math.SQRT2 this was 3, and from Python's math.hypot
+  // 2.9999999999999996.
+  assert.equal(verdict([47, 50, 53], [49, 52, 55], { target: 1 }).spread, 3);
   // No spread is measured, not undefined: 0, not null.
   assert.equal(verdict([80, 80, 80], [85, 85, 85], { target: 3 }).spread, 0);
   assert.equal(verdict([0.85, 0.65, 0.95, 0.75, 0.55], [0.8, 0.6, 0.9, 0.7, 0.5], { target: 0.1, paired: true }).spread, 0);
@@ -635,6 +817,17 @@ function cliJson(...args) {
 
 const PILOT_BASE = [80.1, 82.4, 79.0, 83.5];
 const PILOT_VARI = [83.9, 81.2, 86.0, 84.7];
+
+test('cli: small nonzero paired spread stays visible', () => {
+  // Mirrored in python/tests/test_stats.py.
+  const base = scoreFile({ a: 0.70, b: 0.75, c: 0.80, d: 0.72, e: 0.78 });
+  const vari = scoreFile({ a: 0.73, b: 0.78, c: 0.84, d: 0.75, e: 0.81 });
+  for (const command of ['compare', 'power']) {
+    const r = cli(command, '--baseline', base, '--variant', vari, '--target', '0.03');
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /sd of differences 4\.5e-3|spread    4\.5e-3/);
+  }
+});
 
 test('cli: an unexpected exception exits 2 with one line, not a stack trace', async () => {
   // Regression: it escaped main(), so Node printed a stack trace and exited 1,
@@ -750,10 +943,24 @@ test('cli power warns when there is no spread to size from', () => {
     'Every baseline run scored the same (0.80). That is a ceiling or a broken harness;',
     'check which before trusting this number.',
   ]);
+  const pairedFlat = cli('power', '--baseline', scoreFile([0.5, 0.5, 0.5, 0.5, 0.5]),
+    '--variant', scoreFile([0.78, 0.81, 0.73, 0.79, 0.76]), '--target', '0.05', '--paired');
+  assert.deepEqual(pairedFlat.out.trimEnd().split('\n').slice(1), [
+    'Every baseline item scored the same (0.50). That is a ceiling or a broken harness;',
+    'check which before trusting this number.',
+  ]);
   // --json prints no warning; spread 0 is the signal there.
   assert.deepEqual(cliJson('power', '--std', '0', '--target', '3'), {
     design: 'welch', target: 3, spread: 0, needed: 2, nBaseline: null, nVariant: null, constantArm: null,
   });
+  assert.equal(cliJson('power', '--baseline', scoreFile([0.5, 0.5, 0.5, 0.5, 0.5]),
+    '--variant', scoreFile([0.78, 0.81, 0.73, 0.79, 0.76]), '--target', '0.05', '--paired').constantArm, 'baseline');
+  // Constant up to rounding counts as constant, as in verdict().
+  assert.equal(cliJson('power', '--baseline', scoreFile([0.3, 0.3, 0.1 + 0.2]),
+    '--variant', scoreFile([0.78, 0.81, 0.73]), '--target', '0.05', '--paired').constantArm, 'baseline');
+  const dust = cliJson('power', '--baseline', scoreFile([1, 1.0000000000000011]),
+    '--variant', scoreFile([1.0000000000000011, 1]), '--target', '1e-13', '--paired');
+  assert.deepEqual([dust.spread, dust.needed, dust.constantArm], [0, 2, null]);
 });
 
 test('cli power refuses a lone object pilot', () => {

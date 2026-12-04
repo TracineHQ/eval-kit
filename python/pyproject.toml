@@ -47,8 +47,16 @@ packages = ["src/eval_kit"]
 exclude = ["uv.lock"]
 
 [tool.uv]
-# Pin the backend uv builds with; release.yml checks its metadata with the twine pypi-publish uses.
-build-constraint-dependencies = ["hatchling==1.33.0"]
+# Pin the backend uv builds with, and what it installs with it, so every build gets the same
+# build environment; release.yml checks its metadata with the twine pypi-publish uses.
+build-constraint-dependencies = [
+    "hatchling==1.33.0",
+    "packaging==26.4",
+    "pathspec==1.1.1",
+    "pluggy==1.7.0",
+    "tomlkit==0.15.3",
+    "trove-classifiers==2026.9.21.13",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -19,6 +19,7 @@ import os
 import random
 import signal
 import statistics
+import struct
 import subprocess
 import sys
 import threading
@@ -30,6 +31,7 @@ from typing import Any
 import pytest
 from scipy import stats as sp
 
+from eval_kit.cli import _spread_text
 from eval_kit.stats import paired_t_test, verdict
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -72,6 +74,15 @@ VERDICT_CASES = [
         [0.85, 0.65, 0.95, 0.75, 0.55],
         [0.8, 0.6, 0.9, 0.7, 0.5],
         {"target": 0.1, "paired": True},
+    ),
+    ("paired constant baseline", [0.5] * 5, [0.78, 0.81, 0.73, 0.79, 0.76], {"target": 0.05, "paired": True}),
+    ("paired constant variant, regressed", [0.78, 0.81, 0.73, 0.79, 0.76], [0.5] * 5, {"target": 0.05, "paired": True}),
+    ("paired both constant", [0.5] * 5, [0.75] * 5, {"target": 0.05, "paired": True}),
+    (
+        "paired both constant up to rounding",
+        [1, 1.0000000000000011],
+        [1.0000000000000011, 1],
+        {"target": 1e-13, "paired": True},
     ),
     ("welch constant baseline", [0.1, 0.1, 0.1], [0.2, 0.25, 0.3], {"target": 0.05}),
     ("welch constant variant", [0.2, 0.25, 0.3], [0.1, 0.1, 0.1], {"target": 0.05}),
@@ -116,6 +127,10 @@ EXPECTED = {
     "real but below target": ("improved", "significant"),
     "paired improved": ("improved", "significant"),
     "paired zero spread": ("cant_tell", "zero_spread"),
+    "paired constant baseline": ("improved", "significant"),
+    "paired constant variant, regressed": ("regressed", "significant"),
+    "paired both constant": ("cant_tell", "zero_spread"),
+    "paired both constant up to rounding": ("cant_tell", "zero_spread"),
     "welch constant baseline": ("improved", "significant"),
     "welch constant variant": ("regressed", "significant"),
     "welch constant baseline, regressed": ("regressed", "significant"),
@@ -360,6 +375,66 @@ def scores(tmp_path):
     return write
 
 
+@pytest.mark.parametrize("paired", [False, True], ids=["welch", "paired"])
+@pytest.mark.parametrize("command", ["compare", "power"])
+def test_cli_small_nonzero_spread_is_visible_in_both_designs(scores, paired, command):
+    base = [0.700, 0.701, 0.702, 0.703, 0.704]
+    variant = [0.730, 0.731, 0.733, 0.733, 0.734]
+    args = [
+        command,
+        "--baseline",
+        scores("b.json", base),
+        "--variant",
+        scores("v.json", variant),
+        "--target",
+        "0.03",
+    ]
+    if paired:
+        args.append("--paired")
+    js, py = run_both(args)
+    assert js.returncode == py.returncode == 0, (js.stderr, py.stderr)
+    assert js.stdout == py.stdout
+    spread = next(
+        line for line in js.stdout.splitlines() if "spread    " in line or " std " in line or "differences " in line
+    )
+    assert "0.00" not in spread, spread
+
+
+def test_spread_formatters_match_on_seeded_doubles():
+    """Exercise the production helpers, including subnormals and rounding edges."""
+    rng = random.Random(20261203)
+    values = [0.0, 0.005, 0.004999999999999999, 0.0045, 0.00125, 1e-12, 5e-324]
+    while len(values) < 20007:
+        value = struct.unpack(">d", rng.getrandbits(64).to_bytes(8, "big"))[0]
+        if 0 < value < 0.005:
+            values.append(value)
+    for _ in range(20000):
+        value = struct.unpack(">d", rng.getrandbits(64).to_bytes(8, "big"))[0]
+        if math.isfinite(value) and value >= 0:
+            values.append(value)
+    source = JS_CLI.read_text()
+    helpers = "\n".join(
+        next(line for line in source.splitlines() if line.startswith(f"const {name} ="))
+        for name in ("fixed", "spreadText")
+    )
+    script = (
+        "const {readFileSync} = require('node:fs');\n"
+        + helpers
+        + "\nconsole.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(spreadText)));"
+    )
+    js = subprocess.run(
+        ["node", "-e", script],
+        input=json.dumps(values),
+        text=True,
+        capture_output=True,
+        check=True,
+        cwd=REPO,
+    )
+    rendered = json.loads(js.stdout)
+    assert rendered == [_spread_text(x) for x in values]
+    assert rendered[:7] == ["0.00", "0.01", "0.01", "4.5e-3", "1.3e-3", "1.0e-12", "4.9e-324"]
+
+
 @pytest.mark.parametrize("label,base,var,opts", VERDICT_CASES, ids=[c[0] for c in VERDICT_CASES])
 @pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
 def test_cli_compare_parity(scores, label, base, var, opts, as_json):
@@ -436,6 +511,49 @@ def test_cli_gate_holds_on_a_constant_arm(scores, base, var, call, code):
     assert plain_js.stdout == plain_py.stdout == py.stdout
 
 
+@pytest.mark.parametrize("objects", [False, True], ids=["arrays with --paired", "objects by id"])
+@pytest.mark.parametrize("case", ["improved", "regressed", "zero_spread"])
+@pytest.mark.parametrize("gate", [False, True], ids=["plain", "gate"])
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_cli_paired_constant_arm_parity(scores, objects, case, gate, as_json):
+    flat = [0.5] * 5
+    varying = [0.78, 0.81, 0.73, 0.79, 0.76]
+    base, var = (varying, flat) if case == "regressed" else (flat, [0.75] * 5 if case == "zero_spread" else varying)
+    if objects:
+        base = {f"item{i}": x for i, x in enumerate(base)}
+        var = {f"item{i}": x for i, x in enumerate(var)}
+    args = ["compare", "--baseline", scores("b.json", base), "--variant", scores("v.json", var), "--target", "0.05"]
+    if not objects:
+        args.append("--paired")
+    if gate:
+        args.append("--gate")
+    if as_json:
+        args.append("--json")
+    js, py = run_both(args)
+    code = 0 if not gate else {"improved": 3, "regressed": 1, "zero_spread": 3}[case]
+    assert (js.returncode, js.stderr) == (py.returncode, py.stderr) == (code, "")
+    if as_json:
+        left, right = json.loads(js.stdout), json.loads(py.stdout)
+        assert list(left) == list(right)
+        for key in left:
+            if isinstance(left[key], float):
+                assert left[key] == pytest.approx(right[key], rel=EXACT, abs=EXACT), key
+            else:
+                assert left[key] == right[key], key
+        assert right["constantArm"] == (
+            None if case == "zero_spread" else "variant" if case == "regressed" else "baseline"
+        )
+        if case == "zero_spread":
+            assert right["effect"] is None
+        else:
+            assert isinstance(right["effect"], float)
+    else:
+        assert js.stdout == py.stdout
+        if case != "zero_spread":
+            assert f"Every {'variant' if case == 'regressed' else 'baseline'} item scored the same" in py.stdout
+            assert "  dz        off-scale" not in py.stdout
+
+
 def test_cli_rounding_tie_matches_to_fixed(scores):
     """shift = 0.125 exactly: both CLIs round ties away from zero, as
     Number.prototype.toFixed does, so the text is identical."""
@@ -444,6 +562,36 @@ def test_cli_rounding_tie_matches_to_fixed(scores):
     js, py = run_both(["compare", "--baseline", base, "--variant", var, "--target", "2"])
     assert "shift     +0.13" in py.stdout
     assert js.stdout == py.stdout
+
+
+@pytest.mark.parametrize(
+    "base,var,target,as_json",
+    [
+        (
+            [3321999.43, 4509155.37, 4804285.29, 4846168.72, 3844582.14, 3399809.34, 4508218.75, 4977465.08],
+            [4100000.5, 4300000.25, 4200000.75, 4150000.5, 4250000.25],
+            "100000",
+            False,
+        ),
+        ([47, 50, 53], [49, 52, 55], "1", True),
+    ],
+    ids=["mean at 4e6", "spread through hypot"],
+)
+def test_cli_prints_the_same_numbers_where_sums_and_hypot_used_to_differ(scores, base, var, target, as_json):
+    """Regression: the first printed mean 4276460.52 from JS and 4276460.51
+    from Python (and a shift a cent apart), as numpy summed pairwise and JS
+    left to right. The second gave spread 3 from JS and 2.9999999999999996
+    from Python, from Math.hypot against math.hypot. Its CI and p still come
+    from each binding's own t distribution, so --json holds only spread to
+    the bit; test_cli_compare_parity holds the rest to 1e-9."""
+    args = ["compare", "--baseline", scores("b.json", base), "--variant", scores("v.json", var), "--target", target]
+    js, py = run_both(args + (["--json"] if as_json else []))
+    assert js.returncode == py.returncode == 0, (js.stderr, py.stderr)
+    if as_json:
+        assert json.loads(js.stdout)["spread"] == json.loads(py.stdout)["spread"] == 3
+    else:
+        assert js.stdout == py.stdout
+        assert "mean 4276460.51" in py.stdout
 
 
 def test_cli_objects_pair_by_item_id(scores):

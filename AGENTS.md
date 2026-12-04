@@ -11,11 +11,15 @@ functions for comparing LLM eval runs: descriptive stats with CI, Welch's
 t-test for independent runs, a paired t-test for items scored in both arms,
 effect sizes, and power analysis.
 
-**Python is the reference implementation** (exact, via scipy).
+**Python is the reference implementation** (exact, via scipy, but for the
+t critical value below df 0.02; see below).
 **JS is exact too**, with zero dependencies: p-values come from a
 regularized incomplete beta function, t-critical values from inverting
-it (past df 1e5, from the A&S 26.7.5 series through 1/df^4, whose
-truncation error is below 1e-25), and power from a noncentral t.
+it (past df 250, from the A&S 26.7.5 series through 1/df^4 plus the
+next term, within about 3e-15 there), and power from a noncentral t.
+Below df 0.02 both bindings invert the leading term of the t tail the
+same way, since scipy's inverse fails further down (below about df
+0.013 on scipy 1.13).
 Cross-validation holds every field to scipy within 1e-9 on its test
 inputs, whose scores are of everyday size. This rule bans
 approximations whose error can exceed that 1e-9 contract, like the

@@ -23,9 +23,13 @@ Run (from repo root):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
+import random
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -35,11 +39,13 @@ from scipy import stats as sp
 from eval_kit.stats import (
     approx_p_value,
     descriptive_stats,
+    exact_sum,
     p_value,
     paired_t_test,
     required_n,
     required_n_paired,
     t_critical,
+    verdict,
     welch_t_test,
 )
 
@@ -191,6 +197,174 @@ def test_scores_more_than_dbl_max_apart_take_the_plain_mean_in_both():
         assert js["glassD"] == py.glass_d
         assert math.isnan(js["t"]) and math.isnan(py.t)
         assert math.isnan(js["p"]) and math.isnan(py.p)
+
+
+# ---------------------------------------------------------------------------
+# exact sums: the same float in both bindings
+# ---------------------------------------------------------------------------
+
+BIG = 1.7976931348623157e308
+
+# Hard sums, including the ones where math.fsum raises and exact_sum falls back.
+HARD_SUMS = [
+    [],
+    [-0.0],
+    [0.1, 0.2, 0.3],
+    [0.1] * 10,
+    [1, 1e100, 1, -1e100],
+    [1e-16, 1, 1e16],
+    [1e308, -1e308, 1e308],
+    [1e308, 1e308, -1e308, -1e308],
+    [BIG, BIG, -BIG],
+    [1e308, 1e308],
+    [-1e308, -1e308],
+    [1e308, 1e308, -1e308, -1e308, 5e-324],
+    [-1e308, -1e308, 1e308, 1e308, -5e-324],
+    [BIG, 2.0**970],
+    [BIG, 2.0**970, -BIG],
+    [BIG, BIG, -BIG, -BIG, 1, 2.0**-53],
+    [BIG, BIG, -BIG, -BIG, 1 + 2.0**-52, 2.0**-53],
+    [1e308, 1e308, -math.inf],
+    [1e308, 1e308, math.nan],
+    [5e-324, 5e-324, 5e-324],
+    [1, 1e-320, -1],
+    [2.2250738585072014e-308, -5e-324],
+    [math.inf, 1],
+    [math.inf, -math.inf],
+    [1, math.nan],
+]
+
+
+def _same_float(x: float, y: float) -> bool:
+    """Bit for bit: equal with the same sign of zero, or both NaN. JSON from
+    the bridge prints an integral float under 1e21 as digits, read back as an
+    int, so take both as floats first."""
+    x, y = float(x), float(y)
+    if math.isnan(x) or math.isnan(y):
+        return math.isnan(x) and math.isnan(y)
+    return x == y and math.copysign(1, x) == math.copysign(1, y)
+
+
+@pytest.mark.parametrize("values", HARD_SUMS, ids=[str(v) for v in HARD_SUMS])
+def test_exact_sum_is_the_same_float_in_both(values):
+    js, py = run_js("exactSum", values), exact_sum(values)
+    assert _same_float(js, py), (js, py)
+    # Where fsum raises, exact_sum's fallback is pinned in the unit tests.
+    with contextlib.suppress(OverflowError, ValueError):
+        assert _same_float(py, math.fsum(values))
+
+
+def test_exact_sum_matches_math_fsum_on_random_hard_sums():
+    """Mixed magnitudes with cancellation, where a running or pairwise sum
+    loses digits: the JS port gives math.fsum's float on every one."""
+    rng = random.Random(20261202)
+    cases = []
+    for _ in range(40):
+        values = [rng.choice([-1, 1]) * rng.random() * 10.0 ** rng.randint(-20, 20) for _ in range(rng.randint(2, 60))]
+        values += [-v for v in rng.sample(values, len(values) // 3)]
+        rng.shuffle(values)
+        cases.append(values)
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda v: run_js("exactSum", v), cases))
+    for values, js in zip(cases, got, strict=True):
+        assert _same_float(js, math.fsum(values)), values
+
+
+def _rounded_exact_sum(values: list[float]) -> float:
+    total = sum(map(Fraction, values), Fraction(0))
+    try:
+        return float(total)
+    except OverflowError:
+        return math.inf if total > 0 else -math.inf
+
+
+def test_exact_sum_is_correctly_rounded_where_a_partial_sum_overflows():
+    """Regression: where a partial sum passed DBL_MAX, both bindings halved
+    every value and doubled the sum, which lost subnormals:
+    [1e308, 1e308, -1e308, -1e308, 5e-324] summed to 0. Huge terms near
+    DBL_MAX, mostly cancelling, with small and subnormal ones: both bindings
+    give the exact sum rounded once."""
+    rng = random.Random(20261203)
+    cases = []
+    for _ in range(80):
+        big = [rng.choice([-1, 1]) * math.ldexp(rng.randrange(2**52, 2**53), 971) for _ in range(rng.randint(2, 6))]
+        small = [rng.choice([-1, 1]) * math.ldexp(rng.randrange(1, 2**53), rng.randint(-1126, -1000)) for _ in range(5)]
+        values = big + [-v for v in big[: rng.randint(len(big) - 1, len(big))]] + small
+        rng.shuffle(values)
+        cases.append(values)
+    overflowed = 0
+    for values in cases:
+        try:
+            math.fsum(values)
+        except OverflowError:
+            overflowed += 1
+    assert overflowed >= 20, overflowed  # the sweep must reach the fallback
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda v: run_js("exactSum", v), cases))
+    for values, js in zip(cases, got, strict=True):
+        expected = _rounded_exact_sum(values)
+        assert _same_float(exact_sum(values), expected), values
+        assert _same_float(js, expected), values
+
+
+def _large_arm(rng: random.Random, scale: float, n: int) -> list[float]:
+    return [round(scale * (1 + 0.1 * rng.gauss(0, 1)), 2) for _ in range(n)]
+
+
+def test_means_spreads_and_paired_t_are_the_same_float_on_large_scores():
+    """Regression: from scores near 4e6 with 8 or more per arm, numpy's
+    pairwise sum and JS's running sum differed in the last bit, and so did the
+    printed mean, shift and spread. Every sum is now exact in both, and every
+    square a product, so these fields match to the bit. A seeded sweep of 1e3
+    to 1e12, bounded in time."""
+    rng = random.Random(4276460)
+    cases = []
+    for k in range(3, 13):
+        for n in (8, 9, 17, 64, 129, 200):
+            a, b = _large_arm(rng, 10.0**k, n), _large_arm(rng, 10.0**k * 1.01, n)
+            cases.append((a, b))
+
+    # Short arms where ** 2 (C pow) and x * x round apart in Welch's df.
+    cases.append(([88, 55, 82], [65, 63, 30]))
+
+    def both(case: tuple[list[float], list[float]]) -> tuple[Any, ...]:
+        a, b = case
+        js = ("stats", [a]), ("welchTTest", [a, b]), ("verdict", [a, b, {"target": 1}]), ("pairedTTest", [a, b])
+        return tuple(run_js(fn, *args) for fn, args in js)
+
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(both, cases))
+    for (a, b), (js_stats, js_welch, js_verdict, js_paired) in zip(cases, got, strict=True):
+        py_stats, py_welch = descriptive_stats(a), welch_t_test(a, b)
+        py_verdict, py_paired = verdict(a, b, 1), paired_t_test(a, b)
+        assert py_stats is not None and py_welch is not None
+        assert py_verdict is not None and py_paired is not None
+        pairs = [
+            (js_welch["se"], py_welch.se),
+            (js_welch["df"], py_welch.df),
+            (js_welch["t"], py_welch.t),
+            (js_stats["mean"], py_stats.mean),
+            (js_stats["std"], py_stats.std),
+            (js_verdict["shift"], py_verdict.shift),
+            (js_verdict["spread"], py_verdict.spread),
+            (js_paired["diff"], py_paired.diff),
+            (js_paired["sdDiff"], py_paired.sd_diff),
+            (js_paired["t"], py_paired.t),
+        ]
+        assert all(_same_float(js, py) for js, py in pairs), (a, b, pairs)
+
+
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+@pytest.mark.parametrize(
+    "values",
+    [[1e308, 1e308, -1e308, -1e308], [-1e308, -1e308, 1e308, 1e308], [0, 1e308, 1e308], [0, BIG, BIG], [1e308, 1e308]],
+)
+def test_mean_is_the_same_finite_float_when_the_sums_overflow(values):
+    """A partial sum of the deviations, and of the scores, passes DBL_MAX, so
+    both bindings take the mean as the exact sum of score / n."""
+    js, py = run_js("stats", values), descriptive_stats(values)
+    assert py is not None
+    assert _same_float(js["mean"], py.mean) and math.isfinite(py.mean)
 
 
 # ---------------------------------------------------------------------------
@@ -615,7 +789,40 @@ def test_approx_p_value_alias_parity():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("df", [0.5, 1, 1.5, 2, 3, 5, 7, 12, 22, 29.4, 30, 35, 99, 100, 1000, 1e4, 1e6])
+@pytest.mark.parametrize(
+    "df",
+    [
+        0.5,
+        1,
+        1.5,
+        2,
+        2.25,
+        3,
+        3.7,
+        5,
+        7,
+        12,
+        22,
+        29.4,
+        30,
+        35,
+        99,
+        100,
+        250,
+        251,
+        500,
+        501,
+        550,
+        551,
+        624,
+        1000,
+        1e4,
+        1e5,
+        100001,
+        1e6,
+        1e300,
+    ],
+)
 def test_t_critical_parity(df):
     """JS inverts its own t CDF; Python uses scipy ppf. Both must match."""
     scipy_exact = sp.t.ppf(0.975, df)
@@ -623,11 +830,31 @@ def test_t_critical_parity(df):
     assert run_js("tCritical", df) == pytest.approx(scipy_exact, abs=EXACT)
 
 
+@pytest.mark.parametrize("df", [0.5, 0.1, 0.05, 0.02])
+def test_t_critical_below_df_1_holds_scipy(df):
+    """From df 0.02 to 1 both bindings agree with scipy; its values grow past 1e63."""
+    scipy_exact = sp.t.ppf(0.975, df)
+    assert t_critical(df) == pytest.approx(scipy_exact, rel=EXACT)
+    assert run_js("tCritical", df) == pytest.approx(scipy_exact, rel=EXACT)
+
+
+def test_t_critical_below_df_0_02_is_the_same_in_both_bindings():
+    """scipy's inverse fails at small df (1e100 below about df 0.013 on scipy 1.13, near
+    1e152 below df 0.0085 on 1.18), so below df 0.02 both bindings invert the t tail's
+    leading term the same way. They differ by at most a rounding of ln t, about 1e-13,
+    and agree on where the quantile passes the largest double."""
+    for df in [0.019999999999999997, 0.015, 0.01, 0.008, 0.005, 0.0043, 0.004200348367595724]:
+        assert run_js("tCritical", df) == pytest.approx(t_critical(df), rel=1e-12)
+    for df in [0.004200348367595723, 1e-320, 5e-324]:
+        assert run_js("tCritical", df) == math.inf
+        assert t_critical(df) == math.inf
+
+
 @pytest.mark.parametrize("df", [100001, 3206010, 1e7, 1e8, 2e8, 1e9, 1e12, 1e16, 1e20])
-def test_t_critical_past_df_1e5_holds_scipy_to_1e_15(df):
-    """Past df 1e5 JS sums the t quantile's expansion in 1/df. Bisection on
-    pValue, which loses about df * eps there, was off by 1e-9 at df 1e8, 1e-5
-    at df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
+def test_t_critical_at_large_df_holds_scipy_to_1e_15(df):
+    """Past df 250 JS sums the t quantile's expansion in 1/df. Bisection on
+    pValue, which loses about df * eps, was off by 1e-9 at df 1e8, 1e-5 at
+    df 1e12, 0.013 at df 1e15 and up to 0.44 between df 4.18e15 and 4.21e15."""
     assert run_js("tCritical", df) == pytest.approx(sp.t.ppf(0.975, df), abs=1e-15)
 
 

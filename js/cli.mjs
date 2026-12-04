@@ -281,6 +281,9 @@ function parseNonNegative(raw, name) {
 // ~1e-15, which can straddle a display rounding boundary, so settle the value
 // at 9 decimals first. Ties away from zero, no negative zero.
 const fixed = (x, digits) => (Number(x.toFixed(9)) + 0).toFixed(digits);
+// Keep the ordinary display, but show two significant digits when a real
+// spread would otherwise look exactly zero.
+const spreadText = (x) => x !== 0 && fixed(x, 2) === '0.00' ? x.toExponential(1) : fixed(x, 2);
 const signed = (x, digits) => ((x + 0 >= 0 ? '+' : '') + fixed(x, digits));
 const pText = (p) => (p < 0.001 ? '< 0.001' : fixed(p, 3));
 
@@ -303,7 +306,7 @@ function compareText(v, sa, sb) {
     `  shift     ${signed(v.shift, 2)}  95% CI ${ci}`,
     `  p         ${p}`,
     `  ${v.effectName.padEnd(8)}  ${effect}`,
-    `  spread    ${fixed(v.spread, 2)} (${v.design === 'paired' ? 'sd of differences' : 'pooled std'})`,
+    `  spread    ${spreadText(v.spread)} (${v.design === 'paired' ? 'sd of differences' : 'pooled std'})`,
     `  target    ${v.target} (${v.lowerIsBetter ? 'lower' : 'higher'} is better)`,
     '',
   ];
@@ -336,7 +339,8 @@ function compareText(v, sa, sb) {
   }
   if (v.constantArm) {
     const mean = v.constantArm === 'baseline' ? sa.mean : sb.mean;
-    lines.push(`Every ${v.constantArm} run scored the same (${fixed(mean, 2)}). That is a ceiling or a broken harness;`);
+    const unitName = v.design === 'paired' ? 'item' : 'run';
+    lines.push(`Every ${v.constantArm} ${unitName} scored the same (${fixed(mean, 2)}). That is a ceiling or a broken harness;`);
     lines.push('check which before trusting this verdict.');
   }
   return lines.join('\n');
@@ -406,7 +410,7 @@ function runPower(opts) {
   let paired = opts.paired;
   let what = 'baseline std';
   let constant = null; // what had no spread, for the warning
-  let constantArm = null; // the one constant arm of a two-array pilot
+  let constantArm = null; // the one constant arm of a two-arm pilot
   let nBaseline = null; // pilot size, null without a pilot
   let nVariant = null;
   if (opts.std !== undefined) {
@@ -426,8 +430,18 @@ function runPower(opts) {
     if (paired) {
       const r = pairedTTest(pilot.a, pilot.b);
       if (!r) throw new UsageError('the paired pilot needs at least 2 items');
-      spread = r.sdDiff;
+      const sa = stats(pilot.a);
+      const sb = stats(pilot.b);
+      // Both arms constant up to rounding is no spread, as in verdict().
+      spread = sa.std === 0 && sb.std === 0 ? 0 : r.sdDiff;
       if (spread === 0) constant = 'Every item moved by exactly the same amount';
+      else if (sa.std === 0) {
+        constant = `Every baseline item scored the same (${fixed(sa.mean, 2)})`;
+        constantArm = 'baseline';
+      } else if (sb.std === 0) {
+        constant = `Every variant item scored the same (${fixed(sb.mean, 2)})`;
+        constantArm = 'variant';
+      }
     } else {
       if (pilot.a.length < 2 || pilot.b.length < 2) throw new UsageError('each arm needs at least 2 scores');
       const sa = stats(pilot.a);
@@ -476,9 +490,9 @@ function runPower(opts) {
   if (paired && nBaseline !== null) pilotSize = ` from ${nBaseline} items`;
   else if (nVariant !== null) pilotSize = ` from ${nBaseline} and ${nVariant} runs`;
   else if (nBaseline !== null) pilotSize = ` from ${nBaseline} runs`;
-  const lines = [`${needed} ${unit} to detect a ${target}-point shift (${what} ${fixed(spread, 2)}${pilotSize}, 80% power, alpha 0.05)`];
+  const lines = [`${needed} ${unit} to detect a ${target}-point shift (${what} ${spreadText(spread)}${pilotSize}, 80% power, alpha 0.05)`];
   if (constant) {
-    lines.push(`${constant}. That is ${paired ? 'usually' : 'a ceiling or'} a broken harness;`);
+    lines.push(`${constant}. That is ${spread === 0 && paired ? 'usually' : 'a ceiling or'} a broken harness;`);
     lines.push(
       spread === 0
         ? `check ${paired ? 'it' : 'which'} first. With no spread to size from, ${needed} is the minimum, not a plan.`

@@ -140,13 +140,49 @@ export function pValue(absT, df) {
  */
 export const approxPValue = pValue;
 
+// Below this df, tCritical inverts the leading term of the t tail, as Python's t_critical does.
+const SMALL_DF = 0.02;
+// zeta(n) for n = 2..9, and ln 20 = -ln(0.05), for smallDfTCritical.
+const ZETA = [
+  0, 0, 1.6449340668482264, 1.2020569031595942, 1.0823232337111381, 1.03692775514337,
+  1.0173430619844492, 1.008349277381923, 1.0040773561979444, 1.0020083928260821,
+];
+const LN_20 = 2.995732273553991;
+
+// Below df 0.02 the 95% t quantile is past 1e63, so the t tail
+// I_{df/(df+t^2)}(df/2, 1/2) equals its leading term, x^a / (a B(a, 1/2)), to far
+// below double precision. Inverting it gives ln t = (ln 20 - ln(a B)) / df + ln(df) / 2,
+// with ln(a B(a, 1/2)) from its series in a = df/2, which logGamma would lose to
+// cancellation. It holds a high-precision reference to 3e-14 at df 0.008, 0.005 and 0.0043;
+// rounding ln t, which reaches about 710, limits it to about 1e-13 anywhere.
+function smallDfTCritical(df) {
+  // The exact quantile passes Number.MAX_VALUE between this df and the double below it.
+  if (df < 0.004200348367595724) return Infinity;
+  const a = df / 2;
+  let terms = 0;
+  for (let n = 9; n >= 2; n--) {
+    terms = (terms + ((n % 2 ? -1 : 1) * (2 - 2 ** n) * ZETA[n]) / n) * a;
+  }
+  const logABeta = 2 * a * Math.LN2 + terms * a;
+  return Math.exp((LN_20 - logABeta) / df + Math.log(df) / 2);
+}
+
 /**
  * t-critical value for a 95% CI (two-tailed, alpha=0.05), for any df > 0.
- * Up to df 1e5 it inverts pValue by bisection. Past that, pValue loses about
- * df * eps to rounding, so it sums the asymptotic expansion of the t quantile
- * in powers of 1/df (Abramowitz & Stegun 26.7.5) through the 1/df^4 term; the
- * next term is below 1e-25 there. Matches scipy.stats.t.ppf(0.975, df) within
- * 1e-9, and within 1e-15 past df 1e5. Returns 0 for df <= 0 and NaN for NaN df.
+ * Below df 0.02 it inverts the leading term of the t tail (see smallDfTCritical),
+ * the same way Python does, and returns Infinity below df 0.0042, where the
+ * quantile passes the largest double. From there through df 250 it
+ * inverts pValue by bisection to adjacent doubles, within a few 1e-14 of the
+ * exact value for df >= 1. Past that it sums the t quantile's
+ * expansion in powers of 1/df: Abramowitz & Stegun 26.7.5 through 1/df^4, plus
+ * the next term, g5, within about 3e-15. g5 was checked against a high-precision
+ * reference: with it the remaining error falls as 1/df^6, as the next term should.
+ * It never rises from one whole-number df to the next, nor anywhere past df 250,
+ * where every term is positive. Below that, pValue's rounding can make it rise
+ * between adjacent doubles: by a few 1e-14 for df >= 1, and below df 1, where the
+ * bisection magnifies that rounding by about 1/df, by up to about 1e-13 of its value
+ * just above df 0.02. The step where it switches to the expansion is no larger.
+ * Returns 0 for df <= 0 and NaN for NaN df.
  *
  * @param {number} df - Degrees of freedom
  * @returns {number} t-critical value
@@ -155,20 +191,23 @@ export function tCritical(df) {
   if (Number.isNaN(df)) return NaN;
   if (df === Infinity) return Z_95;
   if (df <= 0) return 0;
-  if (df > 1e5) {
+  if (df < SMALL_DF) return smallDfTCritical(df);
+  if (df > 250) {
     const z = Z_95;
     const z2 = z * z;
     const g1 = ((z2 + 1) * z) / 4;
     const g2 = (((5 * z2 + 16) * z2 + 3) * z) / 96;
     const g3 = ((((3 * z2 + 19) * z2 + 17) * z2 - 15) * z) / 384;
     const g4 = (((((79 * z2 + 776) * z2 + 1482) * z2 - 1920) * z2 - 945) * z) / 92160;
-    return z + (g1 + (g2 + (g3 + g4 / df) / df) / df) / df;
+    const g5 = ((((((27 * z2 + 339) * z2 + 930) * z2 - 1782) * z2 - 765) * z2 + 17955) * z) / 368640;
+    return z + (g1 + (g2 + (g3 + (g4 + g5 / df) / df) / df) / df) / df;
   }
   let lo = 0;
   let hi = 1;
   while (pValue(hi, df) > 0.05) hi *= 2;
-  for (let i = 0; i < 100 && hi - lo > 1e-12; i++) {
+  for (let i = 0; i < 100; i++) {
     const mid = (lo + hi) / 2;
+    if (mid === lo || mid === hi) break;
     if (pValue(mid, df) > 0.05) lo = mid;
     else hi = mid;
   }
@@ -327,6 +366,114 @@ function smallestN(guess, test) {
 }
 
 /**
+ * The sum of values, correctly rounded: the same float as Python's math.fsum,
+ * so both bindings agree. A running sum can differ from it in the last bit,
+ * which at scores near 4e6 is the last digit the CLI prints.
+ *
+ * A port of CPython's math.fsum (math_fsum in Modules/mathmodule.c), which is
+ * Hettinger's msum recipe after Shewchuk, "Adaptive Precision Floating-Point
+ * Arithmetic and Fast Robust Geometric Predicates" (1997). The running sum is
+ * a list of non-overlapping partials, smallest first; each value goes in
+ * exactly with a two-sum, and the sum is rounded once, half to even.
+ *
+ * NaN in, NaN out; infinities of both signs give NaN (fsum raises there).
+ * Where a partial sum passes DBL_MAX (fsum raises there too), it sums the
+ * values again as whole BigInt counts of 2^-1074 and rounds once: the sum, or
+ * the infinity it rounds to.
+ *
+ * @param {number[]} values
+ * @returns {number} The correctly rounded sum; 0 for an empty array
+ */
+export function exactSum(values) {
+  const partials = [];
+  let special = 0; // NaNs and infinities, added as IEEE adds them
+  for (const value of values) {
+    let x = value;
+    let i = 0;
+    for (let j = 0; j < partials.length; j++) {
+      let y = partials[j];
+      if (Math.abs(x) < Math.abs(y)) {
+        const t = x;
+        x = y;
+        y = t;
+      }
+      const hi = x + y;
+      const lo = y - (hi - x);
+      if (lo !== 0) partials[i++] = lo;
+      x = hi;
+    }
+    partials.length = i;
+    if (x === 0) continue;
+    if (Number.isFinite(x)) {
+      partials.push(x);
+    } else if (Number.isFinite(value)) {
+      return overflowedSum(values);
+    } else {
+      special += value;
+      partials.length = 0;
+    }
+  }
+  if (special !== 0) return special;
+  let n = partials.length;
+  if (n === 0) return 0;
+  let hi = partials[--n];
+  let lo = 0;
+  while (n > 0) {
+    const x = hi;
+    const y = partials[--n];
+    hi = x + y;
+    lo = y - (hi - x);
+    if (lo !== 0) break;
+  }
+  // Half-even rounding across partials: [1e-16, 1, 1e16] rounds up to
+  // 1e16 + 2, since the 1e-16 puts the 1 past the halfway point.
+  if (n > 0 && ((lo < 0 && partials[n - 1] < 0) || (lo > 0 && partials[n - 1] > 0))) {
+    const y = lo * 2;
+    const x = hi + y;
+    if (y === x - hi) hi = x;
+  }
+  return hi;
+}
+
+// A finite double times 2^1074, as a BigInt: every finite double is a whole
+// multiple of 2^-1074, the smallest subnormal.
+const F64 = new Float64Array(1);
+const U64 = new BigUint64Array(F64.buffer);
+function unitsOf(x) {
+  F64[0] = x;
+  const bits = U64[0];
+  const exponent = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & 0xfffffffffffffn;
+  const units = exponent === 0 ? fraction : (fraction | (1n << 52n)) << BigInt(exponent - 1);
+  return bits >> 63n ? -units : units;
+}
+
+// exactSum where a partial sum passes DBL_MAX: the values summed exactly as
+// counts of 2^-1074, then rounded once, half to even, as math.fsum would.
+function overflowedSum(values) {
+  let special = 0; // NaNs and infinities, added as IEEE adds them
+  let units = 0n;
+  for (const v of values) {
+    if (Number.isFinite(v)) units += unitsOf(v);
+    else special += v;
+  }
+  if (special !== 0) return special;
+  const negative = units < 0n;
+  let m = negative ? -units : units;
+  const shift = Math.max(0, m.toString(2).length - 53);
+  if (shift > 0) {
+    const q = m >> BigInt(shift);
+    const rest = m - (q << BigInt(shift));
+    const half = 1n << BigInt(shift - 1);
+    m = rest > half || (rest === half && (q & 1n) === 1n) ? q + 1n : q;
+  }
+  // m now fits in 53 bits (or is 2^53), so the product is exact, or is the
+  // infinity the sum rounds to.
+  const x = Number(m) * 2 ** (shift - 1074);
+  return negative ? -x : x;
+}
+
+/**
  * Descriptive statistics with 95% confidence interval.
  * Uses Bessel's correction (n-1) for sample variance.
  * At n = 1, std, se and ciMargin are 0 by construction (no spread estimate),
@@ -342,13 +489,14 @@ export function stats(values) {
   // Sum deviations from the first value: a constant array's mean is then that
   // value exactly, whatever n. A plain sum / n drifts by an ulp with n, so two
   // arms at the same 0.1 would differ by 1e-17 and read as significant.
-  // Scores more than DBL_MAX apart overflow those deviations; take the plain
-  // mean there, and deviations from it.
+  // Scores more than DBL_MAX apart overflow those deviations, and huge ones
+  // their sum; take the mean there as the sum of each score / n, which cannot
+  // overflow, and deviations from it. Every sum is exactSum, as in Python.
   let v0 = values[0];
-  let offset = values.reduce((s, v) => s + (v - v0), 0) / n;
+  let offset = exactSum(values.map((v) => v - v0)) / n;
   if (!Number.isFinite(v0 + offset)) {
     v0 = 0;
-    offset = values.reduce((s, v) => s + v, 0) / n;
+    offset = exactSum(values.map((v) => v / n));
   }
   const mean = v0 + offset;
   let min = values[0], max = values[0];
@@ -359,7 +507,8 @@ export function stats(values) {
   // Identical values have zero spread, up to floating-point dust (0.1 + 0.2
   // vs 0.3); don't let rounding say otherwise.
   const flat = max - min <= 8 * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max));
-  const variance = n > 1 && !flat ? values.reduce((s, v) => s + (v - v0 - offset) ** 2, 0) / (n - 1) : 0;
+  const square = (v) => (v - v0 - offset) * (v - v0 - offset);
+  const variance = n > 1 && !flat ? exactSum(values.map(square)) / (n - 1) : 0;
   const std = Math.sqrt(variance);
   const cv = mean !== 0 ? (std / Math.abs(mean)) * 100 : 0;
   const se = n > 1 ? std / Math.sqrt(n) : 0;
@@ -400,9 +549,13 @@ export function welchTTest(a, b) {
   const diff = sA.mean - sB.mean;
   // Squared standard errors in units of the larger std, so spreads near
   // 1e-100 or 1e+100 don't underflow or overflow when squared again for df.
+  // Squares multiply, as in Python, whose ** 2 goes through C pow and can
+  // round differently.
   const scale = Math.max(sA.std, sB.std);
-  const uA = scale > 0 ? (sA.std / scale) ** 2 / sA.n : 0;
-  const uB = scale > 0 ? (sB.std / scale) ** 2 / sB.n : 0;
+  const rA = scale > 0 ? sA.std / scale : 0;
+  const rB = scale > 0 ? sB.std / scale : 0;
+  const uA = (rA * rA) / sA.n;
+  const uB = (rB * rB) / sB.n;
   const se = scale * Math.sqrt(uA + uB);
 
   // Glass's delta when baseline std is 0: sentinel 99 instead of Infinity.
@@ -426,7 +579,7 @@ export function welchTTest(a, b) {
 
   const t = diff / se;
   // Welch-Satterthwaite degrees of freedom approximation
-  const df = (uA + uB) ** 2 / (uA ** 2 / (sA.n - 1) + uB ** 2 / (sB.n - 1));
+  const df = ((uA + uB) * (uA + uB)) / ((uA * uA) / (sA.n - 1) + (uB * uB) / (sB.n - 1));
 
   const p = pValue(Math.abs(t), df);
 
@@ -550,6 +703,18 @@ export function requiredNPaired(sdDiff, delta) {
   return smallestN(guess, (n) => tTestPower(n - 1, (d / sdDiff) * Math.sqrt(n)) >= TARGET_POWER);
 }
 
+// sqrt((a^2 + b^2) / k) for spreads a, b >= 0, scaled by the larger so tiny
+// or huge spreads neither underflow nor overflow when squared. Not Math.hypot:
+// it and Python's math.hypot can differ in the last bit, where these steps are
+// the same in both bindings. k = 2 is the CLI's pooled std, to the bit.
+function rootSumSquares(a, b, k = 1) {
+  const scale = Math.max(a, b);
+  if (scale === 0 || scale === Infinity) return scale;
+  const x = a / scale;
+  const y = b / scale;
+  return scale * Math.sqrt((x * x + y * y) / k);
+}
+
 // Smallest n (runs per arm, or items) at which the 95% CI half-width, at the
 // spread seen so far, is under half the target. A CI that narrow cannot hold
 // both 0 and a shift of target, so the verdict has to be a call. se1 is the
@@ -592,9 +757,11 @@ function resolvingN(se1, dfOf, target) {
  *
  * What the data cannot define is null, not a placeholder. effect is null
  * with no spread to scale it by: reason zero_spread (either design), or a
- * constant baseline under Glass's delta. A constant variant leaves the
- * baseline std as the scale, so effect stays a number there. ciLo, ciHi and
- * p are null for reason zero_spread. The low-level welchTTest and
+ * constant baseline under Glass's delta (Welch only). In a paired design,
+ * dz still has the differences as its scale when one arm is constant.
+ * constantArm names either constant arm when the comparison has spread;
+ * it stays null for zero_spread. ciLo, ciHi and p are null for reason
+ * zero_spread. The low-level welchTTest and
  * pairedTTest keep their 99 / 0 sentinels.
  *
  * Returns null for invalid input: fewer than 2 values per arm, mismatched
@@ -618,13 +785,15 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
   const shift = -r.diff;
   const margin = r.se === 0 ? 0 : tCritical(r.df) * r.se;
   const effect = paired ? r.dz : r.glassD;
-  const variantStd = paired ? 0 : stats(variant).std;
-  // No spread anywhere to test against: almost always a broken harness. One
-  // constant arm is fine for Welch (a ceiling, or a harness to check), so the
-  // verdict stands and constantArm names it.
-  const flat = paired ? r.sdDiff === 0 : r.baselineStd === 0 && variantStd === 0;
+  const baselineStd = paired ? stats(baseline).std : r.baselineStd;
+  const variantStd = stats(variant).std;
+  // No spread to test against: both arms are constant, or (paired) every item
+  // difference is identical. Two arms constant only up to rounding can leave
+  // the differences a rounding-sized spread; that is no spread either.
+  // Otherwise name a constant arm while keeping the verdict from the spread.
+  const flat = (baselineStd === 0 && variantStd === 0) || (paired && r.sdDiff === 0);
   let constantArm = null;
-  if (!paired && !flat) constantArm = r.baselineStd === 0 ? 'baseline' : variantStd === 0 ? 'variant' : null;
+  if (!flat) constantArm = baselineStd === 0 ? 'baseline' : variantStd === 0 ? 'variant' : null;
   let needed = null;
   if (!flat && paired) {
     needed = resolvingN(r.sdDiff, (n) => n - 1, target);
@@ -635,7 +804,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     // one constant arm r is 0 or Infinity and df is n - 1, as it should be.
     const sdRatio = variantStd / r.baselineStd;
     const ratio = sdRatio * sdRatio;
-    const se1 = Math.hypot(r.baselineStd, variantStd);
+    const se1 = rootSumSquares(r.baselineStd, variantStd);
     needed = resolvingN(se1, (n) => (n - 1) * (1 + 2 / (ratio + 1 / ratio)), target);
   }
 
@@ -657,7 +826,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
   }
 
   // null, not the t-tests' sentinels, for what this data cannot define.
-  const noEffect = flat || constantArm === 'baseline';
+  const noEffect = flat || (!paired && constantArm === 'baseline');
   return {
     verdict: result,
     reason,
@@ -673,7 +842,7 @@ export function verdict(baseline, variant, { target, paired = false, lowerIsBett
     nBaseline: baseline.length,
     nVariant: variant.length,
     needed,
-    spread: paired ? r.sdDiff : Math.hypot(r.baselineStd, variantStd) / Math.SQRT2,
+    spread: flat ? 0 : paired ? r.sdDiff : rootSumSquares(r.baselineStd, variantStd, 2),
     constantArm,
   };
 }
