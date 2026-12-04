@@ -1,9 +1,9 @@
 """eval-kit -- Statistical confidence for LLM evaluation."""
 
-from importlib import import_module
-from typing import TYPE_CHECKING, Any
+import typing as _typing
+from importlib import import_module as _import_module
 
-if TYPE_CHECKING:
+if _typing.TYPE_CHECKING:
     from eval_kit.stats import (
         PairedResult,
         Stats,
@@ -39,15 +39,18 @@ __all__ = [
     "welch_t_test",
 ]
 
+# The stats module loads numpy and scipy, so it is imported on first use (PEP 562).
+# Type checkers read the imports above instead, so a misspelled name stays an error.
+if not _typing.TYPE_CHECKING:
 
-def __getattr__(name: str) -> Any:
-    # The stats module loads numpy and scipy, so import it on first use only.
-    if name == "stats":
-        return import_module("eval_kit.stats")
-    if name in __all__:
-        return getattr(import_module("eval_kit.stats"), name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    def __getattr__(name: str) -> object:
+        if name == "stats":
+            return _import_module("eval_kit.stats")
+        if name in __all__:
+            value = getattr(_import_module("eval_kit.stats"), name)
+            globals()[name] = value
+            return value
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-
-def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(__all__))
+    def __dir__() -> list[str]:
+        return sorted(set(globals()) | set(__all__) | {"stats"})

@@ -90,6 +90,20 @@ class UsageError(Exception):
     pass
 
 
+def _load_stats() -> None:
+    """Import the statistics module, which loads numpy and scipy, when a command first needs it.
+
+    A broken numpy or scipy install is the environment, not a bug here, so name what
+    failed instead of printing the internal-error line.
+    """
+    try:
+        import eval_kit.stats  # noqa: F401
+    except Exception as err:
+        raise UsageError(
+            f"cannot load numpy and scipy ({type(err).__name__}: {err}); reinstall tracine-eval-kit"
+        ) from None
+
+
 # Any other exception is a bug here, not in the input. Exit 2 with one line
 # rather than a traceback and exit 1, which --gate reads as regressed. Same
 # text as the JS CLI.
@@ -535,6 +549,7 @@ def _run_compare(args: Args) -> int:
     if _all_pass_fail(a, b):
         raise UsageError(_BINARY_COMPARE)
 
+    _load_stats()
     from eval_kit.stats import descriptive_stats, verdict
 
     with warnings.catch_warnings():
@@ -610,6 +625,7 @@ def _run_power(args: Args) -> int:
         # Pair exactly when compare would: objects by id, arrays only with --paired.
         a, b, paired = _align(_read_scores(args.baseline), _read_scores(args.variant), paired)
         n_baseline, n_variant = len(a), len(b)
+        _load_stats()
         from eval_kit.stats import descriptive_stats, paired_t_test
 
         if paired:
@@ -655,6 +671,7 @@ def _run_power(args: Args) -> int:
                 f"{name} is keyed by item id, so it sizes paired items: add --variant from the same items, "
                 "or give --sd-diff"
             )
+        _load_stats()
         from eval_kit.stats import descriptive_stats
 
         s = descriptive_stats(base["values"])
@@ -669,6 +686,7 @@ def _run_power(args: Args) -> int:
     else:
         raise UsageError("power needs --std, --sd-diff, or a pilot: --baseline, optionally with --variant")
 
+    _load_stats()
     from eval_kit.stats import required_n, required_n_paired
 
     needed = required_n_paired(spread, target) if paired else required_n(spread, target)
