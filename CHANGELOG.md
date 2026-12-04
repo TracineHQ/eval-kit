@@ -35,8 +35,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   nothing. The JS CLI also missed a short write to a file, as Node's file stdout ignores the
   byte count. A failed write to stdout (a full disk, a read-only fd, a short write and then a
   failure) now exits 2 in both CLIs, for every command, with one line on stderr naming the
-  reason, such as `eval-kit: cannot write stdout: No space left on device`. `compare` without `--gate` exited 0
-  there, so a CI step that runs it can now fail. A reader that leaves early
+  reason, such as `eval-kit: cannot write stdout: No space left on device`. `compare` without
+  `--gate` exited 0 there, so a CI step that runs it can now fail. A reader that leaves early
   (`eval-kit ... | head`) still keeps the verdict's code and prints nothing, as in 0.3.0, and so
   does stdout closed with `>&-`. One case Python cannot reach: stdout opened on a directory
   (`1<dir`) stops the interpreter before eval-kit loads, with exit 1.
