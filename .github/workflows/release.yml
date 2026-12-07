@@ -3,7 +3,7 @@ name: Release
 # Tag push: build both packages once, smoke-test the built files, publish
 # PyPI (trusted publishing) and stage npm (trusted publishing), then cut the
 # GitHub Release. A pull request touching packaging runs build and smoke only.
-# Nothing publishes unless the tagged commit is on main and ci.yml passed on it.
+# Nothing publishes unless the tagged commit is on main and ci.yml and macos.yml passed on it.
 #
 # One-time setup:
 #   environments pypi (required reviewer) and npm, both limited to v* tags;
@@ -15,6 +15,14 @@ name: Release
 #   the failed jobs still reaches the GitHub Release.
 # Every release: tag vX.Y.Z, approve the pypi deployment, then
 #   `npm stage list @tracinehq/eval-kit` and `npm stage approve <id>` (2FA).
+# Before tagging, check that macos.yml has a green run on the commit to tag (tested-on-main
+#   reads it; scripts/release.sh checks it too). If a run on that commit is queued or running,
+#   wait for it. If it was cancelled or got no runner, `gh run rerun RUN_ID -R TracineHQ/eval-kit`
+#   and wait. If it has none and the commit is main's head, run
+#   `gh workflow run macos.yml -R TracineHQ/eval-kit --ref main` and wait. If the commit is
+#   behind main, push the tag, then run `gh workflow run macos.yml -R TracineHQ/eval-kit --ref vX.Y.Z`,
+#   wait, and `gh run rerun RUN_ID --failed -R TracineHQ/eval-kit`, where RUN_ID is the tag's
+#   release.yml run.
 
 on:
   push:
@@ -42,7 +50,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Tagged commit is on main and ci.yml passed on it
+      - name: Tagged commit is on main and ci.yml and macos.yml passed on it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -62,7 +70,15 @@ jobs:
             echo "::error::ci.yml has no successful run for $GITHUB_SHA: tag only a main commit whose CI passed"
             exit 1
           fi
-          echo "$GITHUB_SHA is on main and ci.yml passed on it"
+          mac=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count) || {
+            echo "::error::cannot read macos.yml runs for $GITHUB_SHA"
+            exit 1
+          }
+          if [ "$mac" -eq 0 ]; then
+            echo "::error::macos.yml has no successful run for $GITHUB_SHA: run 'gh workflow run macos.yml --ref $GITHUB_REF_NAME', wait for it, then re-run this job with --failed"
+            exit 1
+          fi
+          echo "$GITHUB_SHA is on main and ci.yml and macos.yml passed on it"
 
   build:
     runs-on: ubuntu-latest
