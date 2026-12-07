@@ -29,6 +29,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
   the PyPI files against the same list. CI pins uv and requires every CI job, including the
   dependency floor, through one `ci-ok` check.
+- Every CI and release job installs the newest uv whose checksum setup-uv bundles and verifies
+  it, instead of a hand-pinned uv version.
 
 ### Fixed
 
