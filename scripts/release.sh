@@ -103,6 +103,16 @@ preflight() {
   if [[ $(printf '%s' "$ci" | jq -r .conclusion) != success ]]; then
     fail_step preflight "CI completed/$(printf '%s' "$ci" | jq -r '.conclusion // "none"') on $short: $ci_url"
   fi
+  # release.yml tested-on-main also needs a green macos.yml run on this commit.
+  mac_ok=$(gh api "repos/$SLUG/actions/workflows/macos.yml/runs?head_sha=$head&status=success&per_page=1" --jq .total_count) \
+    || fail_step preflight 'cannot read macos.yml runs'
+  if [[ $mac_ok == 0 ]]; then
+    mac=$(gh api "repos/$SLUG/actions/workflows/macos.yml/runs?head_sha=$head&per_page=1" --jq '.workflow_runs[0] // empty | "\(.status) \(.html_url)"') \
+      || fail_step preflight 'cannot read macos.yml runs'
+    [[ -n $mac ]] || wait_step preflight "no macos.yml run for $short: gh workflow run macos.yml -R $SLUG --ref main; re-run when it passes"
+    [[ ${mac%% *} == completed ]] || wait_step preflight "macos.yml ${mac%% *} on $short: ${mac#* }; re-run when it passes"
+    fail_step preflight "macos.yml has no green run on $short: ${mac#* } (0 steps means no runner: gh run rerun it, then re-run)"
+  fi
   cur=$(jq -r .version "$repo/js/package.json")
   if [[ $cur != "$version" ]]; then
     semver_gt "$version" "$cur" || fail_step preflight "$version must be above main version $cur"

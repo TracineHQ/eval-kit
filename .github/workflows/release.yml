@@ -15,11 +15,13 @@ name: Release
 #   the failed jobs still reaches the GitHub Release.
 # Every release: tag vX.Y.Z, approve the pypi deployment, then
 #   `npm stage list @tracinehq/eval-kit` and `npm stage approve <id>` (2FA).
-# Before tagging, check that macos.yml has a green run on the commit to tag (the tag job
-#   reads it). If it has none and the commit is main's head, run
+# Before tagging, check that macos.yml has a green run on the commit to tag (tested-on-main
+#   reads it; scripts/release.sh checks it too). If a run on that commit is queued or running,
+#   wait for it. If it has none and the commit is main's head, run
 #   `gh workflow run macos.yml -R TracineHQ/eval-kit --ref main` and wait. If the commit is
 #   behind main, push the tag, then run `gh workflow run macos.yml -R TracineHQ/eval-kit --ref vX.Y.Z`,
-#   wait, and `gh run rerun RUN_ID --failed -R TracineHQ/eval-kit`.
+#   wait, and `gh run rerun RUN_ID --failed -R TracineHQ/eval-kit`, where RUN_ID is the tag's
+#   release.yml run.
 
 on:
   push:

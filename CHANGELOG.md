@@ -17,7 +17,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 - The macOS cross-validation job moved from pull requests to a separate workflow that runs on
   every push to main and by hand. Pull requests run on Linux only. The release job checks for a
-  green macOS run on the tagged commit.
+  green macOS run on the tagged commit. The plugin install check now runs on Linux only.
 - The Python CLI starts faster: `--help`, `--version`, option errors and unreadable score files
   no longer load numpy and scipy. `import eval_kit` loads them on first use of a statistics name.
 - A paired comparison now names a constant arm (`constantArm`) and warns about it, as Welch
