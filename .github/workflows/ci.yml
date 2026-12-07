@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Every setup-uv step installs the newest uv whose checksum its setup-uv release bundles
+# (latest-known) and verifies it (require-checksums). That uv is always older than the setup-uv
+# release that bundles it, and Dependabot's 7-day cooldown holds back setup-uv version updates,
+# so a version update never brings a uv under 7 days old. scripts/ci-uv.sh is not run in CI: it
+# runs the uv on PATH locally and pins none.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -64,11 +70,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
-      # Pinned so CI stops following each new uv release, and matches the uv release.yml reads
-      # uv.lock with. 0.13.9 is the newest uv this setup-uv bundles a checksum for. Bump both.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          version: '0.13.9'
+          version: latest-known
           require-checksums: true
       - name: Create venv
         working-directory: python
