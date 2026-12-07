@@ -11,8 +11,9 @@ permissions:
 
 # Every setup-uv step installs the newest uv whose checksum its setup-uv release bundles
 # (latest-known) and verifies it (require-checksums). That uv is always older than the setup-uv
-# release that bundles it, and Dependabot waits before bumping setup-uv, so CI never takes a uv
-# younger than the wait. scripts/ci-uv.sh sets no uv version, so it follows.
+# release that bundles it, and Dependabot's 7-day cooldown holds back setup-uv version updates,
+# so a version update never brings a uv under 7 days old. scripts/ci-uv.sh is not run in CI: it
+# runs the uv on PATH locally and pins none.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
