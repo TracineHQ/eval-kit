@@ -17,7 +17,8 @@ name: Release
 #   `npm stage list @tracinehq/eval-kit` and `npm stage approve <id>` (2FA).
 # Before tagging, check that macos.yml has a green run on the commit to tag (tested-on-main
 #   reads it; scripts/release.sh checks it too). If a run on that commit is queued or running,
-#   wait for it. If it has none and the commit is main's head, run
+#   wait for it. If it was cancelled or got no runner, `gh run rerun RUN_ID -R TracineHQ/eval-kit`
+#   and wait. If it has none and the commit is main's head, run
 #   `gh workflow run macos.yml -R TracineHQ/eval-kit --ref main` and wait. If the commit is
 #   behind main, push the tag, then run `gh workflow run macos.yml -R TracineHQ/eval-kit --ref vX.Y.Z`,
 #   wait, and `gh run rerun RUN_ID --failed -R TracineHQ/eval-kit`, where RUN_ID is the tag's

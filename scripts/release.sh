@@ -80,7 +80,7 @@ trust_counts() {
 }
 
 preflight() {
-  local cmd dirty main ci ci_status ci_url latest latest_tag
+  local cmd dirty main ci ci_status ci_url latest latest_tag checks mac_ok mac
   for cmd in git gh jq curl npm npx uvx just; do
     command -v "$cmd" >/dev/null || fail_step preflight "missing $cmd on PATH"
   done
@@ -103,16 +103,6 @@ preflight() {
   if [[ $(printf '%s' "$ci" | jq -r .conclusion) != success ]]; then
     fail_step preflight "CI completed/$(printf '%s' "$ci" | jq -r '.conclusion // "none"') on $short: $ci_url"
   fi
-  # release.yml tested-on-main also needs a green macos.yml run on this commit.
-  mac_ok=$(gh api "repos/$SLUG/actions/workflows/macos.yml/runs?head_sha=$head&status=success&per_page=1" --jq .total_count) \
-    || fail_step preflight 'cannot read macos.yml runs'
-  if [[ $mac_ok == 0 ]]; then
-    mac=$(gh api "repos/$SLUG/actions/workflows/macos.yml/runs?head_sha=$head&per_page=1" --jq '.workflow_runs[0] // empty | "\(.status) \(.html_url)"') \
-      || fail_step preflight 'cannot read macos.yml runs'
-    [[ -n $mac ]] || wait_step preflight "no macos.yml run for $short: gh workflow run macos.yml -R $SLUG --ref main; re-run when it passes"
-    [[ ${mac%% *} == completed ]] || wait_step preflight "macos.yml ${mac%% *} on $short: ${mac#* }; re-run when it passes"
-    fail_step preflight "macos.yml has no green run on $short: ${mac#* } (0 steps means no runner: gh run rerun it, then re-run)"
-  fi
   cur=$(jq -r .version "$repo/js/package.json")
   if [[ $cur != "$version" ]]; then
     semver_gt "$version" "$cur" || fail_step preflight "$version must be above main version $cur"
@@ -134,10 +124,25 @@ preflight() {
   if [[ $latest_tag == "$version" && $cur != "$version" ]]; then
     fail_step preflight "release $latest exists but main carries $cur"
   fi
+  checks='CI success'
+  # The next step tags this commit, and release.yml tested-on-main also needs a
+  # green macos.yml run on it.
+  if [[ $cur == "$version" ]] && ! tag_on_origin; then
+    mac_ok=$(gh api "repos/$SLUG/actions/workflows/macos.yml/runs?head_sha=$head&status=success&per_page=1" --jq .total_count) \
+      || fail_step preflight 'cannot read macos.yml runs'
+    if [[ $mac_ok == 0 ]]; then
+      mac=$(gh api "repos/$SLUG/actions/workflows/macos.yml/runs?head_sha=$head&per_page=1" --jq '.workflow_runs[0] // empty | "\(.status) \(.html_url)"') \
+        || fail_step preflight 'cannot read macos.yml runs'
+      [[ -n $mac ]] || wait_step preflight "no macos.yml run for $short: gh workflow run macos.yml -R $SLUG --ref main; re-run when it passes"
+      [[ ${mac%% *} == completed ]] || wait_step preflight "macos.yml ${mac%% *} on $short: ${mac#* }; re-run when it passes"
+      fail_step preflight "macos.yml has no green run on $short: ${mac#* } (0 steps means no runner: gh run rerun it, then re-run)"
+    fi
+    checks='CI and macOS success'
+  fi
   if [[ $cur == "$version" ]]; then
-    step preflight 'done' "main $short clean, CI success, main carries $version"
+    step preflight 'done' "main $short clean, $checks, main carries $version"
   else
-    step preflight 'done' "main $short clean, CI success, $cur -> $version"
+    step preflight 'done' "main $short clean, $checks, $cur -> $version"
   fi
 }
 
