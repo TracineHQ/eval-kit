@@ -1,4 +1,5 @@
-"""CLI parity for unusual arguments, paths, and non-blocking stdin."""
+"""CLI parity for unusual arguments, paths, non-blocking stdin, and input that is too
+big or never ends."""
 
 from __future__ import annotations
 
@@ -100,6 +101,46 @@ def test_nonblocking_stdin_by_path_with_open_writer_reports_eagain(data: bytes) 
     expected = (2, b"", b"eval-kit: cannot read /dev/stdin: EAGAIN\n")
     assert nonblocking_run(["node", str(JS_CLI)], data, "/dev/stdin") == expected
     assert nonblocking_run([sys.executable, "-m", "eval_kit"], data, "/dev/stdin") == expected
+
+
+MAX_INPUT = 64 * 1024 * 1024
+
+
+def too_big(name: str) -> str:
+    return f"eval-kit: {name} is over 64 MiB, too big for a score file\n"
+
+
+def power_on(path: str) -> list[str]:
+    return ["power", "--baseline", path, "--target", "1"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX device files")
+def test_input_that_never_ends_stops_at_the_cap(tmp_path: Path) -> None:
+    """Regression: a path to /dev/zero, here through a symlink, grew memory without bound."""
+    link = tmp_path / "scores.json"
+    link.symlink_to("/dev/zero")
+    same_error(power_on(str(link)), too_big(str(link)))
+
+
+def test_a_file_over_the_cap_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "scores.json"
+    with path.open("wb") as f:
+        f.truncate(MAX_INPUT + 1)  # sparse, so the test writes almost nothing
+    same_error(power_on(str(path)), too_big(str(path)))
+
+
+def test_stdin_over_the_cap_is_refused() -> None:
+    js, py = run_both(power_on("-"), stdin=" " * (MAX_INPUT + 1))
+    assert (js.returncode, js.stdout, js.stderr) == (2, "", too_big("stdin"))
+    assert (py.returncode, py.stdout, py.stderr) == (2, "", too_big("stdin"))
+
+
+def test_a_byte_order_mark_is_invalid_json_in_both(tmp_path: Path) -> None:
+    """Neither CLI drops a UTF-8 BOM. JS's TextDecoder would by default, and then
+    parse a file that Python refuses."""
+    path = tmp_path / "scores.json"
+    path.write_bytes(b"\xef\xbb\xbf[1, 2, 3]")
+    same_error(power_on(str(path)), f"eval-kit: {path} is not valid JSON\n")
 
 
 @pytest.mark.parametrize(

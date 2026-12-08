@@ -121,8 +121,7 @@ floats and the threshold cases below. The cross-validation tests hold those floa
   verdict, exit code, run count (`needed` in `--json`) or line of text, in the text output and
   `--json` alike.
 - Unusual inputs. Error text can differ for uncommon read errors, and some inputs change the exit
-  code too, including a path that is not valid UTF-8, a score file over 512 MiB, and a directory
-  as stdin, stdout or stderr.
+  code too, including a path that is not valid UTF-8 and a directory as stdin, stdout or stderr.
 
 For example, four runs per arm:
 
@@ -149,7 +148,8 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
 - **Input** is JSON. An array is one score per run (Welch's t-test). An object of
   `{"item id": score}` pairs items across the two files by id (paired t-test). `-` reads stdin,
   so `jq '[.runs[].score]' results.json | node js/cli.mjs compare --baseline base.json --variant - --target 3` works.
-  Scores must be under 1e15 in magnitude; rescale anything larger.
+  Scores must be under 1e15 in magnitude; rescale anything larger. A score file or stdin over
+  64 MiB is refused.
 - **`--target` is required**: the smallest shift worth acting on, set before looking at results.
   `no_change` means the 95% CI rules out a shift that big, not that nothing moved. A shift that
   is significant but wholly inside the target is `no_change` too (reason `below_target`), so

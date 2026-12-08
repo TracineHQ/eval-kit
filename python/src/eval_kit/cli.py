@@ -133,6 +133,11 @@ def _all_pass_fail(*arms: Sequence[float]) -> bool:
 MAX_SAFE_INTEGER = 2**53 - 1  # JS Number.MAX_SAFE_INTEGER
 MAX_DEPTH = 64
 
+# Score files are small. Reading stops past this, so /dev/zero or a runaway pipe
+# cannot grow memory without bound. Same limit and text as the JS CLI.
+MAX_INPUT = 64 * 1024 * 1024
+_TOO_BIG = "is over 64 MiB, too big for a score file"
+
 
 _STDOUT: Any = object()
 
@@ -315,16 +320,19 @@ def _as_float(v: Any) -> float | None:
 
 
 def _read_to_eof(source: BinaryIO, name: str) -> bytes:
-    """Read to EOF. A non-blocking source with nothing ready yet returns None;
-    stop there with EAGAIN, as Node's readFileSync does."""
+    """Read to EOF, or refuse past MAX_INPUT bytes. A non-blocking source with
+    nothing ready yet returns None; stop there with EAGAIN, as Node's readSync does."""
     chunks = bytearray()
     while True:
-        chunk = source.read(65536)
+        # Never more than MAX_INPUT + 1 bytes in all: one past the limit is enough to refuse.
+        chunk = source.read(min(65536, MAX_INPUT + 1 - len(chunks)))
         if chunk is None:
             raise UsageError(f"cannot read {name}: EAGAIN")
         if not chunk:
             return bytes(chunks)
         chunks.extend(chunk)
+        if len(chunks) > MAX_INPUT:
+            raise UsageError(f"{name} {_TOO_BIG}")
 
 
 def _read_scores(path: str) -> dict[str, Any]:
@@ -339,7 +347,7 @@ def _read_scores(path: str) -> dict[str, Any]:
             raw = _read_to_eof(sys.stdin.buffer, name) if sys.stdin is not None else b""
     except OSError as err:
         raise UsageError(f"cannot read {name}: {err.strerror}") from None
-    # Invalid UTF-8 decodes to U+FFFD, as Node's readFileSync does.
+    # Invalid UTF-8 decodes to U+FFFD, and a BOM stays, as in the JS CLI.
     text = raw.decode("utf-8", errors="replace")
     _check_depth(text, name)
     try:
