@@ -69,6 +69,11 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 # A nested conditional expression reads worse than the if/else it replaces.
 ignore = ["SIM108"]
+extend-select = ["ARG", "PIE", "RET", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# The lambda tables give every entry the same signature.
+"../tests/**" = ["ARG005"]
 
 [tool.mypy]
 python_version = "3.12"

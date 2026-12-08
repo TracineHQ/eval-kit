@@ -402,8 +402,8 @@ WELCH_VECTORS = [
 ]
 
 
-@pytest.mark.parametrize("baseline,variant,label", WELCH_VECTORS)
-def test_welch_parity(baseline, variant, label):
+@pytest.mark.parametrize("baseline,variant", [v[:2] for v in WELCH_VECTORS], ids=[v[2] for v in WELCH_VECTORS])
+def test_welch_parity(baseline, variant):
     """Both bindings must agree on Welch's t-test outputs.
 
     Exact match required on every field.
@@ -548,8 +548,8 @@ PAIRED_VECTORS = [
 ]
 
 
-@pytest.mark.parametrize("baseline,variant,label", PAIRED_VECTORS)
-def test_paired_parity(baseline, variant, label):
+@pytest.mark.parametrize("baseline,variant", [v[:2] for v in PAIRED_VECTORS], ids=[v[2] for v in PAIRED_VECTORS])
+def test_paired_parity(baseline, variant):
     """Both bindings must agree on every paired t-test field."""
     js = run_js("pairedTTest", baseline, variant)
     py = paired_t_test(baseline, variant)

@@ -27,7 +27,7 @@ def test_short_clusters_do_not_hide_bad_flags(cluster: str, unknown: str) -> Non
     same_error(["compare", cluster], f"eval-kit: unknown option: {unknown}\n{HINT}")
 
 
-@pytest.mark.parametrize("flag,value", [("--baseline", "-١"), ("--target", "-٣")])
+@pytest.mark.parametrize("flag,value", [("--baseline", "-١"), ("--target", "-٣")])  # noqa: RUF001
 def test_only_ascii_digits_make_negative_option_values(flag: str, value: str) -> None:
     same_error(["compare", flag, value], f"eval-kit: {flag} needs a value\n{HINT}")
 
@@ -106,7 +106,7 @@ def test_nonblocking_stdin_by_path_with_open_writer_reports_eagain(data: bytes) 
     "args,message",
     [
         (["compare", "-h-", "--nope"], f"eval-kit: unknown option: --\n{HINT}"),
-        (["compare", "--target", "-١", "--nope"], f"eval-kit: --target needs a value\n{HINT}"),
+        (["compare", "--target", "-١", "--nope"], f"eval-kit: --target needs a value\n{HINT}"),  # noqa: RUF001
         (["compare", "--target", "-h-", "--nope"], f"eval-kit: --target needs a value\n{HINT}"),
         (["compare", "--", "-h-", "--nope"], "eval-kit: unexpected argument: -h-\n"),
     ],
