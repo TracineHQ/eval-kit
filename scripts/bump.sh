@@ -27,6 +27,11 @@ if ! awk '/^## \[Unreleased\]/{on=1;next} /^## \[/{if(on)exit} on && /[^[:space:
   echo 'CHANGELOG.md: Unreleased has no entries' >&2
   exit 1
 fi
+# Check before rewriting anything: a missing pin would otherwise fail halfway through.
+if ! git grep -qE 'uvx tracine-eval-kit@[0-9]+\.[0-9]+\.[0-9]+' -- SKILL.md; then
+  echo 'SKILL.md: no uvx tracine-eval-kit@X.Y.Z pin' >&2
+  exit 1
+fi
 today=$(date +%F)
 
 replace_line() {
@@ -72,7 +77,6 @@ if ! awk -v old="$old" -v version="$version" -v today="$today" '
 fi
 mv "$tmp" CHANGELOG.md
 
-pin_total=0
 while IFS= read -r -d '' file; do
   tmp=$(mktemp "$file.XXXXXX")
   cp -p "$file" "$tmp"
@@ -95,14 +99,10 @@ while IFS= read -r -d '' file; do
   if (( count > 0 )); then
     mv "$tmp" "$file"
     echo "SKILL.md: $count pins in $file"
-    pin_total=$((pin_total + count))
   else
     rm -f "$tmp"
   fi
 done < <(git ls-files -z -- 'SKILL.md' '*/SKILL.md')
-if (( pin_total == 0 )); then
-  echo 'SKILL.md: no package pins'
-fi
 
 (cd python && bash ../scripts/ci-uv.sh lock)
 (cd python && bash ../scripts/ci-uv.sh run --locked --extra dev pytest ../tests/skill/test_skill_contract.py -k test_every_version_string_agrees -q)
