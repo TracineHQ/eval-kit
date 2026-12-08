@@ -76,6 +76,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `/dev/stdin`, Python scored whatever the pipe already held, or printed its internal-error line
   when the pipe was empty. It now stops with `cannot read stdin: EAGAIN` (or the path it was
   given) and exit 2, as JS does.
+- A score path to `/dev/zero`, even through a symlink, grew memory without bound in both CLIs.
+  Both now stop reading a score file or stdin past 64 MiB with `<name> is over 64 MiB, too big
+  for a score file` and exit 2. Before, both read the whole input first, and JS then refused
+  anything over 512 MiB.
 - JS's t critical value, which every CI bound and power figure uses, stopped bisecting once its
   bracket was 1e-12 wide, which left it up to about 4e-12 from scipy. It now bisects until the
   bracket cannot shrink, and from df 250 rather than 1e5 uses its high-df series, with one more

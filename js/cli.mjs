@@ -9,7 +9,7 @@
  * Licensed under the Apache License, Version 2.0.
  */
 
-import { readFileSync, realpathSync, writeSync } from 'node:fs';
+import { closeSync, openSync, readSync, realpathSync, writeSync } from 'node:fs';
 import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -210,14 +210,50 @@ function firstRepeat(rawKeys) {
   return null;
 }
 
+// Score files are small. Reading stops past this, so /dev/zero or a runaway pipe
+// cannot grow memory without bound. Same limit and text as the Python CLI.
+const MAX_INPUT = 64 * 1024 * 1024;
+const TOO_BIG = 'is over 64 MiB, too big for a score file';
+
+// A score file, or stdin for -, as text: read to EOF, or refuse past MAX_INPUT
+// bytes. Reads the way the Python CLI's _read_to_eof does.
+function readText(path, name) {
+  let fd = 0;
+  try {
+    if (path !== '-') fd = openSync(path, 'r');
+    // Fill each 64 KiB chunk before starting the next, so memory follows the bytes read and
+    // not the number of reads: a pipe can deliver one byte per read.
+    // No Buffer.from here: test_verdict_and_cli.py patches it to inject a fault at output.
+    const chunks = [];
+    let chunk = new Uint8Array(65536);
+    let used = 0;
+    let total = 0;
+    let n;
+    // Never more than MAX_INPUT + 1 bytes in all: one past the limit is enough to refuse.
+    while ((n = readSync(fd, chunk, used, Math.min(chunk.length - used, MAX_INPUT + 1 - total), null)) > 0) {
+      used += n;
+      total += n;
+      if (total > MAX_INPUT) throw new UsageError(`${name} ${TOO_BIG}`);
+      if (used === chunk.length) {
+        chunks.push(chunk);
+        chunk = new Uint8Array(65536);
+        used = 0;
+      }
+    }
+    chunks.push(chunk.subarray(0, used));
+    // Invalid UTF-8 decodes to U+FFFD, and a BOM stays, as in the Python CLI.
+    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(Buffer.concat(chunks, total));
+  } catch (err) {
+    if (err instanceof UsageError) throw err;
+    throw new UsageError(`cannot read ${name}: ${READ_ERRORS[err.code] ?? err.code ?? err.message}`);
+  } finally {
+    if (fd !== 0) closeSync(fd);
+  }
+}
+
 function readScores(path) {
   const name = path === '-' ? 'stdin' : path;
-  let text;
-  try {
-    text = readFileSync(path === '-' ? 0 : path, 'utf8');
-  } catch (err) {
-    throw new UsageError(`cannot read ${name}: ${READ_ERRORS[err.code] ?? err.code ?? err.message}`);
-  }
+  const text = readText(path, name);
   const rawKeys = scanScoreText(text, name);
   let data;
   try {
