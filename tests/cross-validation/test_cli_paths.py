@@ -18,9 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-from test_verdict_and_cli import JS_CLI, REPO, _raw, run_both  # noqa: E402
+from test_verdict_and_cli import JS_CLI, REPO, _raw, run_both
 
 # The README's CLI example.
 README_BASE = [80.1, 82.4, 79.0, 83.5]

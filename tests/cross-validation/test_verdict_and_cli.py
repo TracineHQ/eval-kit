@@ -35,12 +35,10 @@ if sys.platform != "win32":
 
 import pytest
 from scipy import stats as sp
+from test_cross_validation import EXACT, run_js
 
 from eval_kit.cli import _spread_text
 from eval_kit.stats import paired_t_test, verdict
-
-sys.path.insert(0, str(Path(__file__).parent))
-from test_cross_validation import EXACT, run_js  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 JS_CLI = REPO / "js" / "cli.mjs"
@@ -1250,8 +1248,8 @@ def test_cli_exits_2_when_stderr_cannot_be_written(tmp_path: Path, sink: str) ->
     both_code = 0 if sink == "closed pipe" else 2
     for cmd in CLIS.values():
         with failing_fd(sink, tmp_path) as fd:
-            usage = subprocess.run(cmd + ["compare", "--nope"], stdout=subprocess.PIPE, stderr=fd, cwd=REPO, timeout=60)
-            both = subprocess.run(cmd + ["--version"], stdout=fd, stderr=fd, cwd=REPO, timeout=60)
+            usage = subprocess.run([*cmd, "compare", "--nope"], stdout=subprocess.PIPE, stderr=fd, cwd=REPO, timeout=60)
+            both = subprocess.run([*cmd, "--version"], stdout=fd, stderr=fd, cwd=REPO, timeout=60)
         assert (usage.returncode, usage.stdout, both.returncode) == (2, b"", both_code), cmd
 
 
