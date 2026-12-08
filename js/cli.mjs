@@ -221,16 +221,26 @@ function readText(path, name) {
   let fd = 0;
   try {
     if (path !== '-') fd = openSync(path, 'r');
-    const chunk = Buffer.alloc(65536);
+    // Fill each 64 KiB chunk before starting the next, so memory follows the bytes read and
+    // not the number of reads: a pipe can deliver one byte per read.
+    // No Buffer.from here: test_verdict_and_cli.py patches it to inject a fault at output.
     const chunks = [];
+    let chunk = new Uint8Array(65536);
+    let used = 0;
     let total = 0;
     let n;
     // Never more than MAX_INPUT + 1 bytes in all: one past the limit is enough to refuse.
-    while ((n = readSync(fd, chunk, 0, Math.min(chunk.length, MAX_INPUT + 1 - total), null)) > 0) {
-      chunks.push(new Uint8Array(chunk.subarray(0, n))); // a copy: chunk is reused
+    while ((n = readSync(fd, chunk, used, Math.min(chunk.length - used, MAX_INPUT + 1 - total), null)) > 0) {
+      used += n;
       total += n;
       if (total > MAX_INPUT) throw new UsageError(`${name} ${TOO_BIG}`);
+      if (used === chunk.length) {
+        chunks.push(chunk);
+        chunk = new Uint8Array(65536);
+        used = 0;
+      }
     }
+    chunks.push(chunk.subarray(0, used));
     // Invalid UTF-8 decodes to U+FFFD, and a BOM stays, as in the Python CLI.
     return new TextDecoder('utf-8', { ignoreBOM: true }).decode(Buffer.concat(chunks, total));
   } catch (err) {

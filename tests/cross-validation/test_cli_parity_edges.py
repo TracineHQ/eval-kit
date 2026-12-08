@@ -135,6 +135,13 @@ def test_stdin_over_the_cap_is_refused() -> None:
     assert (py.returncode, py.stdout, py.stderr) == (2, "", too_big("stdin"))
 
 
+def test_stdin_of_exactly_the_cap_is_read() -> None:
+    js, py = run_both(power_on("-"), stdin="[1, 2, 3]".ljust(MAX_INPUT))
+    assert (js.returncode, js.stdout, js.stderr) == (py.returncode, py.stdout, py.stderr)
+    assert (js.returncode, js.stderr) == (0, "")
+    assert js.stdout.startswith("17 runs per arm"), js.stdout
+
+
 def test_a_byte_order_mark_is_invalid_json_in_both(tmp_path: Path) -> None:
     """Neither CLI drops a UTF-8 BOM. JS's TextDecoder would by default, and then
     parse a file that Python refuses."""
