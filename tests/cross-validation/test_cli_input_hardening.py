@@ -13,11 +13,9 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).parent))
-from test_verdict_and_cli import JS_CLI, REPO, _raw, run_both  # noqa: E402
+from test_verdict_and_cli import JS_CLI, REPO, _raw, run_both
 
 SHAPE = 'must be a JSON array of numbers or an object of {"item id": number}'
 REPEAT_HINT = "give each item one score (average repeated calls first; not for pass/fail calls)"

@@ -10,15 +10,12 @@ Run (from repo root):
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-from test_cli_input_hardening import REPEAT_HINT, both, compare, refused  # noqa: E402
-from test_verdict_and_cli import _raw  # noqa: E402
+from test_cli_input_hardening import REPEAT_HINT, both, compare, refused
+from test_verdict_and_cli import _raw
 
 BINARY_COMPARE = (
     "every score in both arms is 0 or 1 (pass/fail). The t-tests here misstate p on pass/fail data, "

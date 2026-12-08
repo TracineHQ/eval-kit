@@ -9,15 +9,12 @@ Run (from repo root):
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-from test_cross_validation import EXACT  # noqa: E402
-from test_verdict_and_cli import _raw, run_both  # noqa: E402
+from test_cross_validation import EXACT
+from test_verdict_and_cli import _raw, run_both
 
 BASE = [80.1, 82.4, 79.0, 83.5]
 VARI = [83.9, 81.2, 86.0, 84.7]
@@ -143,7 +140,7 @@ def test_power_refuses_an_empty_pilot_path(tmp_path):
         assert_refused(["power", *args, "--target", "1"], message)
 
 
-def test_power_checks_run_in_order(tmp_path):
+def test_power_checks_run_in_order():
     """--target first, then --gate, then an empty pilot path, then one spread source, then one stdin."""
     assert_refused(
         ["power", "--gate", "--std", "1", "--sd-diff", "1", "--variant="],
@@ -198,7 +195,7 @@ def test_a_repeated_value_flag_is_refused(tmp_path, command, flag, spelling):
     assert_refused([command, *SPELLINGS[spelling](flag, value)], f"eval-kit: {flag} given more than once\n{HINT}")
 
 
-def test_the_flag_repeated_first_is_named(tmp_path):
+def test_the_flag_repeated_first_is_named():
     args = ["power", "--std", "1", "--target", "1", "--target", "2", "--std", "2"]
     assert_refused(args, f"eval-kit: --target given more than once\n{HINT}")
 
