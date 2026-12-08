@@ -1,0 +1,4 @@
+# The build backend release.yml builds the sdist and wheel with. Compile build-constraints.txt
+# from this file with the command in its header, and keep [tool.uv] build-constraint-dependencies
+# in pyproject.toml at the versions it lists.
+hatchling==1.33.0

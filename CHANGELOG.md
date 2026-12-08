@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `math.fsum` and JS's is a port of it, so both give the same float. Where a partial sum passes
   the largest double, where `math.fsum` raises, both sum exactly and round once: the sum, or the
   infinity it rounds to.
+- Python 3.15 in the supported versions. CI runs the Python tests and one cross-validation leg on it.
 
 ### Changed
 
@@ -44,6 +45,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The post-release smoke in `scripts/release.sh` keeps the maintainer's uv `exclude-newer`
   cooldown for numpy and scipy and exempts only `tracine-eval-kit`. Its empty `HOME` hid uv's
   config before, so it resolved the newest dependencies.
+- The release builds the sdist and wheel with `python/build-constraints.txt`, which pins hatchling
+  and every package it installs to an exact version and its hashes, and with `--require-hashes`,
+  so a build dependency whose download matches none of its hashes fails the build. The
+  `[tool.uv]` build pins in `pyproject.toml` must list the same versions, and the CI lint job now
+  checks that they do. `[build-system]` now asks for `hatchling>=1.27`, the first hatchling that
+  writes the `License-Expression` and `License-File` fields by default as core metadata 2.4, which
+  defines them, so a build from the sdist cannot pick a 1.26 release that leaves them out.
 
 ### Fixed
 
