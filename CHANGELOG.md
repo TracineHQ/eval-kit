@@ -19,7 +19,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   a new ruff or mypy release cannot change its result. Its JS syntax check runs on Node 24 and
   checks the same files as `just check`.
 - CI lints the JavaScript with `deno lint` and its recommended rules, set in `deno.json`, on a
-  pinned Deno. `just lint-js` runs the same lint locally.
+  pinned Deno. `just lint-js` runs it locally with the same `deno.json`.
 - The macOS cross-validation job moved from pull requests to a separate workflow that runs on
   every push to main and by hand. Pull requests run on Linux only. The release job checks for a
   green macOS run on the tagged commit. The plugin install check now runs on Linux only.

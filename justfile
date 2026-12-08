@@ -10,7 +10,7 @@ check:
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev ruff format --check . ../tests
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev mypy
 
-# Lint the JavaScript as CI does. Needs Deno, so check leaves it out.
+# Lint the JavaScript with CI's deno.json (CI pins Deno 2.9.7). Needs Deno, so check leaves it out.
 lint-js:
     deno lint
 
