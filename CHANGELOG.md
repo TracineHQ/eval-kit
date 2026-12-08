@@ -38,6 +38,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   newest uv release.
 - Without Node, `SKILL.md` offers `uvx tracine-eval-kit` pinned to the plugin's own version, not
   the newest on PyPI, so the skill and the CLI it runs match.
+- The post-release smoke in `scripts/release.sh` keeps the maintainer's uv `exclude-newer`
+  cooldown for numpy and scipy and exempts only `tracine-eval-kit`. Its empty `HOME` hid uv's
+  config before, so it resolved the newest dependencies.
 
 ### Fixed
 
