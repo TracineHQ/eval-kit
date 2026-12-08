@@ -646,9 +646,11 @@ def test_every_version_string_agrees():
             r"^\[Unreleased\]: https://github\.com/TracineHQ/eval-kit/compare/v(.+)\.\.\.HEAD$", changelog, re.M
         )[1],
         "CITATION.cff": re.search(r"^version: (.+)$", (REPO / "CITATION.cff").read_text(), re.M)[1],
-        "SKILL.md uvx pin": re.search(r"uvx tracine-eval-kit@(\d+\.\d+\.\d+)", (REPO / "SKILL.md").read_text())[1],
     }
-    assert len(set(versions.values())) == 1, versions
+    pins = re.findall(r"uvx tracine-eval-kit@(\d+\.\d+\.\d+)", (REPO / "SKILL.md").read_text())
+    assert pins, "SKILL.md has no `uvx tracine-eval-kit@X.Y.Z` pin"
+    versions |= {f"SKILL.md uvx pin {i + 1}": pin for i, pin in enumerate(pins)}
+    assert len(set(versions.values())) == 1, "\n".join(f"{k}: {v}" for k, v in versions.items())
 
 
 # ---------------------------------------------------------------------------

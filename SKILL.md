@@ -152,7 +152,8 @@ the rest, name it and check the harness for it before reporting.
   input error: report counts as in Step 2.
 - **No `node`** (Node 22+ required): say so and stop. Offer the Python binding (Python 3.12+) as
   the alternative: `uvx tracine-eval-kit@0.3.0` with the same flags. If uv refuses that version
-  because of an `exclude-newer` cooldown, say so and keep the pin. Without uv,
+  because of an `exclude-newer` cooldown, say so and stop: the cooldown is the user's call, so
+  don't override it for this package, drop the version or install another way. Without uv,
   `pip install -e python/` from a clone into a Python 3.12+ virtual environment, then `eval-kit`
   with the same flags. Do not estimate the numbers instead.
 - **More than two arms**: compare each variant with the baseline separately and apply the

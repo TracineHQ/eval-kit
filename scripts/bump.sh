@@ -28,8 +28,8 @@ if ! awk '/^## \[Unreleased\]/{on=1;next} /^## \[/{if(on)exit} on && /[^[:space:
   exit 1
 fi
 # Check before rewriting anything: a missing pin would otherwise fail halfway through.
-if ! git grep -qE 'tracine-eval-kit@[0-9]+\.[0-9]+\.[0-9]+' -- SKILL.md '*/SKILL.md'; then
-  echo 'SKILL.md: no tracine-eval-kit@X.Y.Z pin' >&2
+if ! git grep -qE 'uvx tracine-eval-kit@[0-9]+\.[0-9]+\.[0-9]+' -- SKILL.md; then
+  echo 'SKILL.md: no uvx tracine-eval-kit@X.Y.Z pin' >&2
   exit 1
 fi
 today=$(date +%F)
