@@ -58,6 +58,10 @@ Requires Node.js 22+. No install step -- the binding uses only Node built-ins.
 node --test js/test/stats.test.mjs
 ```
 
+CI also runs [deno lint](https://docs.deno.com/runtime/reference/cli/lint/) on the JavaScript
+in `js/`, `tests/` and `scripts/`, with the recommended rules that `deno.json` turns on. Deno is
+optional locally. With it installed, run `deno lint` from the repo root, or `just lint-js`.
+
 **Python:**
 
 Requires Python 3.12+.
@@ -84,7 +88,7 @@ cd python
 pytest ../tests/skill/ -v
 ```
 
-All four suites, plus the lint and typecheck below, must pass before submitting a PR. With [just](https://just.systems), `just check` runs them all, plus `node --check` on every `.mjs` file the justfile lists.
+All four suites, plus the lint and typecheck below, must pass before submitting a PR. With [just](https://just.systems), `just check` runs them all, plus `node --check` on every `.mjs` file the justfile lists and `scripts/check-build-pins.sh`, which checks that the `[tool.uv]` build pins match `python/build-constraints.txt`.
 
 ## Code style
 

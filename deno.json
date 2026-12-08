@@ -1,0 +1,8 @@
+{
+  "lint": {
+    "include": ["js/", "tests/", "scripts/"],
+    "rules": {
+      "tags": ["recommended"]
+    }
+  }
+}
