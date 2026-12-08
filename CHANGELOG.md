@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `math.fsum` and JS's is a port of it, so both give the same float. Where a partial sum passes
   the largest double, where `math.fsum` raises, both sum exactly and round once: the sum, or the
   infinity it rounds to.
+- Python 3.15 in the supported versions. CI runs the Python tests and one cross-validation leg on it.
 
 ### Changed
 
