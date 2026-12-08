@@ -825,7 +825,7 @@ test('cli: small nonzero paired spread stays visible', () => {
   for (const command of ['compare', 'power']) {
     const r = cli(command, '--baseline', base, '--variant', vari, '--target', '0.03');
     assert.equal(r.code, 0, r.err);
-    assert.match(r.out, /sd of differences 4\.5e-3|spread    4\.5e-3/);
+    assert.match(r.out, /sd of differences 4\.5e-3|spread {4}4\.5e-3/);
   }
 });
 

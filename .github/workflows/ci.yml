@@ -124,6 +124,23 @@ jobs:
       - name: JS syntax
         run: for f in js/cli.mjs $(find js/lib -name "*.mjs") js/examples/*.mjs js/test/*.mjs tests/cross-validation/bridge.mjs tests/skill/*.mjs; do node --check "$f"; done
 
+  js-lint:
+    name: JS lint (deno lint)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed  # v2.0.5
+        with:
+          # Pinned so a Deno release can't change the lint result; bump deliberately.
+          deno-version: '2.9.7'
+      # deno.json limits the lint to the JavaScript and turns on the recommended rules.
+      - name: deno lint
+        run: deno lint
+
   cross-validation:
     name: Cross-validation (${{ matrix.os }}, Node ${{ matrix.node }} + Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
@@ -188,7 +205,7 @@ jobs:
   # not run.
   ci-ok:
     if: always()
-    needs: [js, python, min-deps, lint, cross-validation, skill]
+    needs: [js, python, min-deps, lint, js-lint, cross-validation, skill]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

@@ -58,6 +58,10 @@ Requires Node.js 22+. No install step -- the binding uses only Node built-ins.
 node --test js/test/stats.test.mjs
 ```
 
+CI also runs [deno lint](https://docs.deno.com/runtime/reference/cli/lint/) on the JavaScript
+in `js/`, `tests/` and `scripts/`, with the recommended rules that `deno.json` turns on. Deno is
+optional locally. With it installed, run `deno lint` from the repo root, or `just lint-js`.
+
 **Python:**
 
 Requires Python 3.12+.

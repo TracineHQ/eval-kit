@@ -10,6 +10,10 @@ check:
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev ruff format --check . ../tests
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev mypy
 
+# Lint the JavaScript as CI does. Needs Deno, so check leaves it out.
+lint-js:
+    deno lint
+
 # Set every version string to VERSION and date the changelog.
 bump version:
     bash scripts/bump.sh "$1"
