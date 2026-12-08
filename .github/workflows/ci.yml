@@ -205,7 +205,7 @@ jobs:
         run: pytest ../tests/skill/ -v
       # Pinned so a Claude Code release can't break CI; bump deliberately.
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code@2.1.285
+        run: npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.285
       - name: Validate plugin manifest
         run: claude plugin validate .
 
