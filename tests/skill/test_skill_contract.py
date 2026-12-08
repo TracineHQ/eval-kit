@@ -621,7 +621,7 @@ def test_every_version_string_agrees():
     """One release, one version: the plugin manifest, the marketplace manifest's
     catalog and plugin entry, both packages, the Python lock file, both CLIs'
     --version, the changelog's latest entry and its [Unreleased] compare link,
-    and CITATION.cff."""
+    CITATION.cff, and SKILL.md's uvx pin."""
     changelog = (REPO / "CHANGELOG.md").read_text()
     marketplace = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
     versions = {
@@ -647,7 +647,10 @@ def test_every_version_string_agrees():
         )[1],
         "CITATION.cff": re.search(r"^version: (.+)$", (REPO / "CITATION.cff").read_text(), re.M)[1],
     }
-    assert len(set(versions.values())) == 1, versions
+    pins = re.findall(r"uvx tracine-eval-kit@(\d+\.\d+\.\d+)", (REPO / "SKILL.md").read_text())
+    assert pins, "SKILL.md has no `uvx tracine-eval-kit@X.Y.Z` pin"
+    versions |= {f"SKILL.md uvx pin {i + 1}": pin for i, pin in enumerate(pins)}
+    assert len(set(versions.values())) == 1, "\n".join(f"{k}: {v}" for k, v in versions.items())
 
 
 # ---------------------------------------------------------------------------
