@@ -356,7 +356,7 @@ npm_step() {
 }
 
 verify() {
-  local assets missing='' name smoke line home_dir
+  local assets missing='' name smoke line home_dir config_home now uvx_cmd
   http_get pypi "https://pypi.org/pypi/$PYPI_PKG/$version/json" || fail_step verify 'cannot read PyPI'
   if [[ $http_code != 200 || $(printf '%s' "$http_body" | jq -r '.info.version // empty') != "$version" ]]; then
     wait_step verify "PyPI does not list $version yet; re-run in a minute"
@@ -368,11 +368,17 @@ verify() {
     fi
   done
   [[ -z $missing ]] || fail_step verify "missing release assets: $missing"
+  # The empty HOME keeps npx off the maintainer's npm config and cache. It would hide
+  # ~/.config/uv/uv.toml too, so point uv at the real config dir (set here, before HOME
+  # changes), keeping any exclude-newer cooldown, and exempt only the package just released.
+  config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  uvx_cmd="uvx --exclude-newer-package $PYPI_PKG=$now $PYPI_PKG@$version"
   if (( dry )); then
-    dry_action verify "run the parity smoke: HOME=<empty temp dir> bash .github/scripts/same-verdict.sh \"npx -y $NPM_PKG@$version\" \"uvx $PYPI_PKG@$version\""
+    dry_action verify "run the parity smoke: HOME=<empty temp dir> XDG_CONFIG_HOME=$config_home bash .github/scripts/same-verdict.sh \"npx -y $NPM_PKG@$version\" \"$uvx_cmd\""
   fi
   home_dir=$(mktemp -d "$http_dir/home.XXXXXX")
-  smoke=$(HOME="$home_dir" bash "$repo/.github/scripts/same-verdict.sh" "npx -y $NPM_PKG@$version" "uvx $PYPI_PKG@$version" 2>&1) || {
+  smoke=$(HOME="$home_dir" XDG_CONFIG_HOME="$config_home" bash "$repo/.github/scripts/same-verdict.sh" "npx -y $NPM_PKG@$version" "$uvx_cmd" 2>&1) || {
     printf '%s\n' "$smoke" >&2
     line=$(printf '%s\n' "$smoke" | grep '^FAIL ' | head -n 1 || true)
     fail_step verify "${line:-parity smoke failed; see output above}"

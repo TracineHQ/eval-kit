@@ -36,6 +36,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   release bundles, and requires that checksum to match, so a setup-uv update moves uv with it.
   Before, CI and the release pinned uv 0.13.9 by hand, and the registry install check took the
   newest uv release.
+- Without Node, `SKILL.md` offers `uvx tracine-eval-kit` pinned to the plugin's own version, not
+  the newest on PyPI, so the skill and the CLI it runs match.
 
 ### Fixed
 

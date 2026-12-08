@@ -151,7 +151,7 @@ the rest, name it and check the harness for it before reporting.
   use it: fix where it goes (disk space, the redirect) and rerun. The pass/fail refusal is not an
   input error: report counts as in Step 2.
 - **No `node`** (Node 22+ required): say so and stop. Offer the Python binding (Python 3.12+) as
-  the alternative: from 0.3.0, `uvx tracine-eval-kit` with the same flags; otherwise
+  the alternative: from 0.3.0, `uvx tracine-eval-kit@0.3.0` with the same flags; otherwise
   `pip install -e python/` from a clone into a Python 3.12+ virtual environment, then `eval-kit`
   with the same flags. Do not estimate the numbers instead.
 - **More than two arms**: compare each variant with the baseline separately and apply the

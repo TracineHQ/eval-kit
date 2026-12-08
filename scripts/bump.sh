@@ -101,7 +101,8 @@ while IFS= read -r -d '' file; do
   fi
 done < <(git ls-files -z -- 'SKILL.md' '*/SKILL.md')
 if (( pin_total == 0 )); then
-  echo 'SKILL.md: no package pins'
+  echo 'SKILL.md: no package pins' >&2
+  exit 1
 fi
 
 (cd python && bash ../scripts/ci-uv.sh lock)
