@@ -1,6 +1,8 @@
 [build-system]
-# A floor, not a pin, so anyone building the sdist can use a newer hatchling. 1.27 is the first to
-# write the License-Expression and License-File metadata. Releases pin it in build-constraints.txt.
+# A floor, not a pin, so pip, or uv given the sdist file, can build it with a newer hatchling. A
+# uv build run inside the unpacked sdist still applies [tool.uv] below. 1.27 is the first to write
+# License-Expression and License-File by default as core metadata 2.4; 1.26 leaves them out.
+# Releases pin it in build-constraints.txt.
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
@@ -52,7 +54,8 @@ exclude = ["uv.lock", "build-constraints.in", "build-constraints.txt"]
 # Pin the backend uv builds with, and what it installs with it, so every build gets the same
 # build environment; release.yml checks its metadata with the twine pypi-publish uses.
 # Keep these at the versions in build-constraints.txt. The release builds with that file and
-# --require-hashes, and uv fails that build when the two lists disagree.
+# --require-hashes, and uv fails that build when the two lists disagree. Dependabot updates only
+# the txt, so the lint job in ci.yml checks that the two match.
 build-constraint-dependencies = [
     "hatchling==1.33.0",
     "packaging==26.4",

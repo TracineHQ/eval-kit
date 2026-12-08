@@ -112,6 +112,17 @@ jobs:
       - name: Install the locked dev tools
         working-directory: python
         run: uv sync --locked --extra dev --python 3.12
+      # Dependabot updates build-constraints.txt but not [tool.uv] build-constraint-dependencies,
+      # and the release build fails when the two disagree, so this required job checks they match.
+      - name: Build pins in build-constraints.txt match [tool.uv]
+        working-directory: python
+        shell: bash
+        run: |
+          if ! diff <(grep -oE '^[A-Za-z0-9._-]+==[^ ]+' build-constraints.txt | sort) \
+            <(sed -n '/^build-constraint-dependencies = \[/,/^\]/p' pyproject.toml | grep -oE '"[^"]+"' | tr -d '"' | sort); then
+            echo "::error file=python/pyproject.toml::[tool.uv] build-constraint-dependencies must list the versions in build-constraints.txt"
+            exit 1
+          fi
       - name: ruff check
         working-directory: python
         run: uv run --locked --extra dev ruff check . ../tests
