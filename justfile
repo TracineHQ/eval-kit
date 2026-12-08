@@ -9,6 +9,7 @@ check:
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev ruff check . ../tests
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev ruff format --check . ../tests
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev mypy
+    cd python && bash ../scripts/check-build-pins.sh
 
 # Set every version string to VERSION and date the changelog.
 bump version:
