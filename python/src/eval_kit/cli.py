@@ -307,14 +307,11 @@ def _reject_constant(name: str) -> NoReturn:
 
 
 def _as_float(v: Any) -> float | None:
-    """A JSON number as JS reads it: finite float, or None."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return None
-    try:
-        f = float(v)
-    except OverflowError:
-        return None
-    return f if isfinite(f) else None
+    """A JSON number as JS reads it: finite float, or None.
+
+    _read_scores parses every JSON number as a float (parse_int=float).
+    """
+    return v if isinstance(v, float) and isfinite(v) else None
 
 
 def _read_to_eof(source: BinaryIO, name: str) -> bytes:
