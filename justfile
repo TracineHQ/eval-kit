@@ -11,6 +11,10 @@ check:
     cd python && bash ../scripts/ci-uv.sh run --locked --extra dev mypy
     cd python && bash ../scripts/check-build-pins.sh
 
+# Lint the JavaScript with CI's deno.json (CI pins Deno 2.9.7). Needs Deno, so check leaves it out.
+lint-js:
+    deno lint
+
 # Set every version string to VERSION and date the changelog.
 bump version:
     bash scripts/bump.sh "$1"
