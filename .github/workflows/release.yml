@@ -33,6 +33,7 @@ on:
       - .github/scripts/same-verdict.sh
       - js/package.json
       - python/pyproject.toml
+      - python/build-constraints.txt
       # The build job is the only `uv run --locked` in CI, so a lock-only PR runs it here.
       - python/uv.lock
 
@@ -114,9 +115,12 @@ jobs:
         run: |
           uv run --locked --extra dev pytest
           uv run --locked --extra dev pytest ../tests/skill/test_skill_contract.py -k version
+      # build-constraints.txt pins hatchling and every package it installs, with their hashes.
+      # --require-hashes fails the build on a build dependency the file does not hash, or one
+      # whose download matches none of its hashes.
       - name: Build
         run: |
-          (cd python && uv build --out-dir ../dist/python)
+          (cd python && uv build --build-constraint build-constraints.txt --require-hashes --out-dir ../dist/python)
           mkdir -p dist/npm  # npm pack does not create its destination
           (cd js && npm pack --pack-destination ../dist/npm)
           (cd dist/python && sha256sum -- *) > dist/SHA256SUMS

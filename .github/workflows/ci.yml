@@ -112,6 +112,13 @@ jobs:
       - name: Install the locked dev tools
         working-directory: python
         run: uv sync --locked --extra dev --python 3.12
+      # Dependabot updates build-constraints.txt but not [tool.uv] build-constraint-dependencies,
+      # and the release build fails when they pin different versions,
+      # so this required job checks they match.
+      - name: Build pins in build-constraints.txt match [tool.uv]
+        working-directory: python
+        shell: bash
+        run: bash ../scripts/check-build-pins.sh
       - name: ruff check
         working-directory: python
         run: uv run --locked --extra dev ruff check . ../tests
