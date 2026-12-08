@@ -42,6 +42,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - The post-release smoke in `scripts/release.sh` keeps the maintainer's uv `exclude-newer`
   cooldown for numpy and scipy and exempts only `tracine-eval-kit`. Its empty `HOME` hid uv's
   config before, so it resolved the newest dependencies.
+- The release builds the sdist and wheel with `python/build-constraints.txt`, which pins hatchling
+  and every package it installs to an exact version and its hashes, and with `--require-hashes`,
+  so a build dependency whose download matches none of its hashes fails the build. Dependabot's
+  uv updates cover the file. `[build-system]` now asks for `hatchling>=1.27`, the first hatchling
+  that writes the `License-Expression` and `License-File` metadata, so a build from the sdist
+  cannot pick an older one that leaves them out.
 
 ### Fixed
 
