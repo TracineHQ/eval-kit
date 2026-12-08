@@ -32,7 +32,7 @@ jobs:
 
       # Pinned to match ci.yml; bump both together.
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code@2.1.285
+        run: npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.285
 
       - run: claude --version
 

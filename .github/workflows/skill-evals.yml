@@ -45,7 +45,7 @@ jobs:
           node-version: '24'
       # Pinned to match ci.yml; bump both together.
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code@2.1.285
+        run: npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.285
       # Inputs go through env, not ${{ }} in the script, so they can't inject shell.
       - name: Run the eval suite
         env:
