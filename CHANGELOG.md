@@ -31,8 +31,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   README says, even when rounding leaves their differences a tiny spread; that was a verdict.
 - The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
   the PyPI files against the same list. Each release job after the build downloads that build's
-  artifact by its ID, so no later job can replace it. CI requires every CI job, including the
-  dependency floor, through one `ci-ok` check.
+  artifact by its ID, so a later job cannot replace the files that get published. CI requires
+  every CI job, including the dependency floor, through one `ci-ok` check.
 - Every setup-uv step in CI and the release installs the newest uv whose checksum its setup-uv
   release bundles, and requires that checksum to match, so a setup-uv update moves uv with it.
   Before, CI and the release pinned uv 0.13.9 by hand, and the registry install check took the
