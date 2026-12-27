@@ -6,6 +6,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Upgrading from 0.3.0: a failed write of the output to stdout now exits 2 in both CLIs, so a CI
+step that runs `compare` without `--gate` can fail on a full disk. `compare --gate` now exits 3,
+not 0, for a paired comparison with a constant arm unless the verdict is `regressed`. Both CLIs
+stop reading a score file or stdin past 64 MiB and exit 2. Some text output changed in the last
+digit or in how an unusual argument is read, as the entries marked **Breaking** and under Fixed
+below say.
+
 ### Added
 
 - `exactSum` (JS) and `exact_sum` (Python): the correctly rounded sum of an array. Python's is
