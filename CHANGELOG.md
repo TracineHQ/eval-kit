@@ -11,47 +11,47 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - `exactSum` (JS) and `exact_sum` (Python): the correctly rounded sum of an array. Python's is
   `math.fsum` and JS's is a port of it, so both give the same float. Where a partial sum passes
   the largest double, where `math.fsum` raises, both sum exactly and round once: the sum, or the
-  infinity it rounds to.
-- Python 3.15 in the supported versions. CI runs the Python tests and one cross-validation leg on it.
+  infinity it rounds to. (#27)
+- Python 3.15 in the supported versions. CI runs the Python tests and one cross-validation leg on it. (#42)
 
 ### Changed
 
 - The CI lint job runs ruff and mypy at the versions in `python/uv.lock`, as `just check` does, so
   a new ruff or mypy release cannot change its result. Its JS syntax check runs on Node 24 and
-  checks the same files as `just check`.
+  checks the same files as `just check`. (#36)
 - CI lints the JavaScript with `deno lint` and its recommended rules, set in `deno.json`, on a
-  pinned Deno. `just lint-js` runs it locally with the same `deno.json`.
+  pinned Deno. `just lint-js` runs it locally with the same `deno.json`. (#43)
 - The macOS cross-validation job moved from pull requests to a separate workflow that runs on
   every push to main and by hand. Pull requests run on Linux only. The release job checks for a
-  green macOS run on the tagged commit. The plugin install check now runs on Linux only.
+  green macOS run on the tagged commit. The plugin install check now runs on Linux only. (#33)
 - The Python CLI starts faster: `--help`, `--version`, option errors and unreadable score files
-  no longer load numpy and scipy. `import eval_kit` loads them on first use of a statistics name.
-- A paired comparison now names a constant arm (`constantArm`) and warns about it, as Welch
+  no longer load numpy and scipy. `import eval_kit` loads them on first use of a statistics name. (#31)
+- **Breaking:** A paired comparison now names a constant arm (`constantArm`) and warns about it, as Welch
   does, so `compare --gate` exits 3 there unless the verdict is `regressed`. It exited 0 before:
   the reason to hold, a ceiling or a broken harness the gate cannot tell apart, does not depend
   on the design. dz stays a number. `power` names a constant arm of a paired pilot the same way.
   Two paired arms each constant up to rounding are `cant_tell` (reason `zero_spread`), as the
-  README says, even when rounding leaves their differences a tiny spread; that was a verdict.
+  README says, even when rounding leaves their differences a tiny spread; that was a verdict. (#30)
 - The release stages the exact npm tarball it built and checked against `SHA256SUMS`, and checks
   the PyPI files against the same list. Each release job after the build downloads that build's
   artifact by its ID, so a later job cannot replace the files that get published. CI requires
-  every CI job, including the dependency floor, through one `ci-ok` check.
+  every CI job, including the dependency floor, through one `ci-ok` check. (#26, #38)
 - Every setup-uv step in CI and the release installs the newest uv whose checksum its setup-uv
   release bundles, and requires that checksum to match, so a setup-uv update moves uv with it.
   Before, CI and the release pinned uv 0.13.9 by hand, and the registry install check took the
-  newest uv release.
+  newest uv release. (#34)
 - Without Node, `SKILL.md` offers `uvx tracine-eval-kit` pinned to the plugin's own version, not
-  the newest on PyPI, so the skill and the CLI it runs match.
+  the newest on PyPI, so the skill and the CLI it runs match. (#39)
 - The post-release smoke in `scripts/release.sh` keeps the maintainer's uv `exclude-newer`
   cooldown for numpy and scipy and exempts only `tracine-eval-kit`. Its empty `HOME` hid uv's
-  config before, so it resolved the newest dependencies.
+  config before, so it resolved the newest dependencies. (#39)
 - The release builds the sdist and wheel with `python/build-constraints.txt`, which pins hatchling
   and every package it installs to an exact version and its hashes, and with `--require-hashes`,
   so a build dependency whose download matches none of its hashes fails the build. The
   `[tool.uv]` build pins in `pyproject.toml` must list the same versions, and the CI lint job now
   checks that they do. `[build-system]` now asks for `hatchling>=1.27`, the first hatchling that
   writes the `License-Expression` and `License-File` fields by default as core metadata 2.4, which
-  defines them, so a build from the sdist cannot pick a 1.26 release that leaves them out.
+  defines them, so a build from the sdist cannot pick a 1.26 release that leaves them out. (#41)
 
 ### Fixed
 
@@ -65,13 +65,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `--gate` exited 0 there, so a CI step that runs it can now fail. A reader that leaves early
   (`eval-kit ... | head`) still keeps the verdict's code and prints nothing, as in 0.3.0, and so
   does stdout closed with `>&-`. One case Python cannot reach: stdout opened on a directory
-  (`1<dir`) stops the interpreter before eval-kit loads, with exit 1.
+  (`1<dir`) stops the interpreter before eval-kit loads, with exit 1. (#32)
 - A broken numpy or scipy install no longer crashes the Python CLI with a traceback and exit 1,
   which `--gate` read as regressed. `compare` and `power` now exit 2 and name the import error,
-  and `--help` and `--version` still work.
+  and `--help` and `--version` still work. (#31)
 - The text output no longer prints a real spread under 0.005 as `0.00`, which read as the
   zero-spread case. `compare`'s `spread` line and `power`'s std or sd of differences now show
-  two significant digits there (`4.5e-3`), the same in both CLIs. Zero still prints `0.00`.
+  two significant digits there (`4.5e-3`), the same in both CLIs. Zero still prints `0.00`. (#29)
 - The two CLIs now give the same text and exit code for unusual arguments that used to split
   them. JS read a dash inside a short-flag cluster (`-h-`) as the end of the options and printed
   help; both now say `unknown option: --` and exit 2. Python took a dash and a non-ASCII digit
@@ -79,43 +79,43 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   name short at a `'` and printed half of a character outside the BMP; both now print the name
   as given. After `--`, JS joined a negative number to the flag name before it in its error
   text. With these fixed, both report the same error first when one of these comes with another
-  bad argument.
+  bad argument. (#24)
 - Python read `base.json` for a score path written `base.json/` or `base.json/.`. It now refuses
-  it with `Not a directory` and exit 2, as JS does.
+  it with `Not a directory` and exit 2, as JS does. (#24)
 - On a non-blocking stdin whose writer was still open, read as `-` or, on macOS, as
   `/dev/stdin`, Python scored whatever the pipe already held, or printed its internal-error line
   when the pipe was empty. It now stops with `cannot read stdin: EAGAIN` (or the path it was
-  given) and exit 2, as JS does.
+  given) and exit 2, as JS does. (#24)
 - A score path to `/dev/zero`, even through a symlink, grew memory without bound in both CLIs.
   Both now stop reading a score file or stdin past 64 MiB with `<name> is over 64 MiB, too big
   for a score file` and exit 2. Before, both read the whole input first, and JS then refused
-  anything over 512 MiB.
+  anything over 512 MiB. (#40)
 - JS's t critical value, which every CI bound and power figure uses, stopped bisecting once its
   bracket was 1e-12 wide, which left it up to about 4e-12 from scipy. It now bisects until the
   bracket cannot shrink, and from df 250 rather than 1e5 uses its high-df series, with one more
   term. For df 1 and up it is within a few 1e-14 of the exact value, and within about 3e-15
   past df 250. That narrows the band where a value near a threshold can get a different verdict
-  from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off.
+  from the two CLIs, but does not close it: scipy 1.13 is itself up to a few 1e-10 off. (#25)
 - The two CLIs could print different last digits from scores of about 4e6 up: a mean of
   4276460.52 from JS against 4276460.51 from Python, and a shift, spread or dz a cent apart.
   numpy sums pairwise and JS summed left to right. Every sum of scores is now exact in both, so
-  the mean, std, shift, spread, effect size, t and df are the same float in both bindings.
+  the mean, std, shift, spread, effect size, t and df are the same float in both bindings. (#27)
 - `spread` from `verdict()` and `compare --json` could differ in the last bit, from `Math.hypot`
   against `math.hypot`: `[47, 50, 53]` against `[49, 52, 55]` gave 3 from JS and
   2.9999999999999996 from Python. Both now pool the two stds as `power` does for a two-arm
-  pilot, so `compare` and `power` report the same spread from the same files.
+  pilot, so `compare` and `power` report the same spread from the same files. (#27)
 - Welch's df, se and t could differ in the last bit: Python squared with `** 2`, which goes
-  through C `pow`. Both bindings now multiply.
+  through C `pow`. Both bindings now multiply. (#27)
 - A mean whose scores sum past the largest double, such as that of `[0, 1e308, 1e308]`, is no
-  longer infinite: both bindings take it as the exact sum of each score / n.
+  longer infinite: both bindings take it as the exact sum of each score / n. (#27)
 - Python's `paired_t_test` takes t and p from those exact sums, as JS does, instead of
-  `scipy.stats.ttest_rel`. The cross-validation suite still holds both to `ttest_rel`.
+  `scipy.stats.ttest_rel`. The cross-validation suite still holds both to `ttest_rel`. (#27)
 - `tCritical` and `t_critical` were wrong at very small df, which no CLI reaches. JS stopped
   near 1.3e154 below about df 0.0086, where squaring t overflowed, and returned a tiny value at
   subnormal df. Python's came from scipy, which stops at 1e100 below about df 0.013 (scipy
   1.13) or near 1e152 below about df 0.0085 (scipy 1.18). Below df 0.02 both bindings now
   invert the leading term of the t tail the same way, and return Infinity below about df
-  0.0042, where the quantile passes the largest double.
+  0.0042, where the quantile passes the largest double. (#28)
 
 ## [0.3.0] - 2026-12-02
 
