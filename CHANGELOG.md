@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 Upgrading from 0.3.0: a failed write of the output to stdout now exits 2 in both CLIs, so a CI
 step that runs `compare` without `--gate` can fail on a full disk. `compare --gate` now exits 3,
 not 0, for a paired comparison with a constant arm unless the verdict is `regressed`. Both CLIs
@@ -416,7 +418,8 @@ entries are for anyone who copied `stats.mjs` from main before this release.
 - `requiredN` docs gave the wrong multiplier for unequal variance. Double the
   variance means ~1.5x the runs; double the standard deviation means ~2.5x.
 
-[Unreleased]: https://github.com/TracineHQ/eval-kit/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/TracineHQ/eval-kit/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/TracineHQ/eval-kit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/TracineHQ/eval-kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/TracineHQ/eval-kit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/TracineHQ/eval-kit/releases/tag/v0.1.0
