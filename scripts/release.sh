@@ -60,6 +60,9 @@ http_get() {
   http_body=$(cat "$http_dir/$name")
 }
 auth_error() { [[ $1 == *E401* || $1 == *ENEEDAUTH* || $1 == *'npm login'* ]]; }
+# Captured npm has no TTY, so it cannot show the web 2FA link and fails with EOTP.
+otp_error() { [[ $1 == *EOTP* ]]; }
+otp_wait() { wait_step "$1" "npm needs 2FA: run this in your terminal, then re-run: $2"; }
 # npm prints warn and notice lines on stderr even with --json, so keep them out of the JSON:
 # run npm with its stdout in $out and its stderr in $npm_err, and return npm's status.
 npm_json() {
@@ -254,6 +257,7 @@ trust_step() {
     return
   fi
   npm_json trust list "$NPM_PKG" --json || {
+    if otp_error "$out $npm_err"; then otp_wait trust "npm trust list $NPM_PKG --json"; fi
     if auth_error "$out $npm_err"; then wait_step trust 'npm login, then re-run'; fi
     fail_step trust "npm trust list failed: $npm_err${out:+ $out}"
   }
@@ -269,7 +273,10 @@ trust_step() {
     read -r answer || answer=
     if [[ $answer == y || $answer == Y ]]; then
       if "${command[@]}" >&2; then
-        npm_json trust list "$NPM_PKG" --json || wait_step trust 'npm login, then re-run'
+        npm_json trust list "$NPM_PKG" --json || {
+          if otp_error "$out $npm_err"; then otp_wait trust "npm trust list $NPM_PKG --json"; fi
+          wait_step trust 'npm login, then re-run'
+        }
         counts=$(trust_counts "$out") || fail_step trust 'npm trust list returned invalid JSON'
         read -r total count <<< "$counts"
         if (( count > 0 )); then step trust 'done' 'npm trust: release.yml, environment npm, stage publish'; return; fi
@@ -341,6 +348,7 @@ npm_step() {
   latest=$(printf '%s' "$http_body" | jq -r '."dist-tags".latest // empty') || fail_step npm 'invalid npm registry JSON'
   if [[ $latest == "$version" ]]; then step npm 'done' "npm latest $version"; return; fi
   npm_json stage list "$NPM_PKG" --json || {
+    if otp_error "$out $npm_err"; then otp_wait npm "npm stage list $NPM_PKG --json"; fi
     if auth_error "$out $npm_err"; then wait_step npm 'npm login, then re-run'; fi
     fail_step npm "npm stage list failed: $npm_err${out:+ $out}"
   }
