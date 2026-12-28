@@ -275,7 +275,8 @@ trust_step() {
       if "${command[@]}" >&2; then
         npm_json trust list "$NPM_PKG" --json || {
           if otp_error "$out $npm_err"; then otp_wait trust "npm trust list $NPM_PKG --json"; fi
-          wait_step trust 'npm login, then re-run'
+          if auth_error "$out $npm_err"; then wait_step trust 'npm login, then re-run'; fi
+          fail_step trust "npm trust list failed: $npm_err${out:+ $out}"
         }
         counts=$(trust_counts "$out") || fail_step trust 'npm trust list returned invalid JSON'
         read -r total count <<< "$counts"
