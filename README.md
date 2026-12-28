@@ -149,12 +149,22 @@ Resolving it takes 16 runs per arm at the spread seen so far; you have 4.
   `{"item id": score}` pairs items across the two files by id (paired t-test). `-` reads stdin,
   so `jq '[.runs[].score]' results.json | node js/cli.mjs compare --baseline base.json --variant - --target 3` works.
   Scores must be under 1e15 in magnitude; rescale anything larger. A score file or stdin over
-  64 MiB is refused.
+  64 MiB is refused. Two arrays are independent runs; add `--paired` to pair them by index
+  instead (equal lengths), as with objects keyed by item id.
 - **`--target` is required**: the smallest shift worth acting on, set before looking at results.
   `no_change` means the 95% CI rules out a shift that big, not that nothing moved. A shift that
   is significant but wholly inside the target is `no_change` too (reason `below_target`), so
   `--gate` fails a build only when the 95% CI reaches the target on the bad side. The 95% CI
-  makes this stricter than the usual 90% equivalence test.
+  makes this stricter than the usual 90% equivalence test. A `no_change` has one of two
+  reasons: `within_target` (not significant, and the CI rules out a target-sized shift) or
+  `below_target` (significant, but the CI rules out a target-sized shift).
+- **`--lower-is-better`** says lower scores are better (latency, error rate), so a negative shift
+  is the improvement and reads as `improved`. It does not change `power`.
+- **Exit 2** is any usage, input, output or internal error, with the reason on stderr. Besides
+  bad JSON, a missing `--target` and arms under 2 scores, the CLI refuses: a bare `eval-kit` with
+  no command (help, exit 2; `--version` prints the version and exits 0), an unknown command,
+  `power --gate`, a repeated item id in one file, JSON nested more than 64 deep, and a `--target`
+  so small that the run count is too large to compute.
 - **One constant arm** (every run or item in one arm scored the same, up to rounding) still gets
   a verdict, since Welch's test only needs spread in one arm and the paired test only in the
   differences. `constantArm` names it and the text output warns: a constant arm is a ceiling or

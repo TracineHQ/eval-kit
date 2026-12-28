@@ -104,7 +104,7 @@ answers "at what n is the result a call, if the spread holds?", so it is larger.
 | Verdict | Meaning | What to tell the user |
 |---|---|---|
 | `improved` / `regressed` | p < 0.05 and the 95% CI reaches the target; direction from the shift and `--lower-is-better` | The shift with its 95% CI. If the CLI says the estimate is below the target, say so: the shift is real and the CI reaches the bar, but the best guess sits under it. |
-| `no_change` | The 95% CI rules out a shift of target or more | No meaningful change at this target. Not "no change at all": with reason `below_target` the shift is real, just smaller than the bar. |
+| `no_change` | The 95% CI rules out a shift of target or more | No meaningful change at this target. Not "no change at all": with reason `below_target` the shift is real (significant), just smaller than the bar; with `within_target` it is not significant. |
 | `cant_tell` (underpowered) | The CI includes both zero and a shift of target in either direction | Not yet. Give the n the CLI reports: at the spread seen so far, the result at that n should be a call. A noisier fresh run can still come back can't tell with a new n; run fresh at that n, never top up. With arms of unequal size the CLI can give no n and say to add runs: rerun both arms fresh at one size, at least `needed` from `--json`. Do not call it a null result, and do not ship or revert on it. |
 | `cant_tell` (zero spread) | Every run in both arms, or every item difference, is identical | Almost always a broken harness. Stop and inspect it before interpreting anything. The CI, p, and effect size are undefined (null in `--json`); do not put numbers on them. |
 
@@ -145,7 +145,9 @@ the rest, name it and check the harness for it before reporting.
 ## When the CLI fails
 
 - **Exit 2** prints the reason on stderr (bad JSON, fewer than 2 scores in an arm, item ids that
-  don't match, a missing `--target`). Fix the input and rerun. If it says `internal error`, the
+  don't match or repeat, a missing `--target`, a score of 1e15 or more (rescale), a file over
+  64 MiB (split), JSON nested over 64 deep, `power --gate`, or a `--target` so small the run count
+  is too large to compute). Fix the input and rerun. If it says `internal error`, the
   input is not the problem: report the command and the message, and stop. Do not change the scores
   to get past it. If it says `cannot write stdout`, the output is missing or cut short, so don't
   use it: fix where it goes (disk space, the redirect) and rerun. The pass/fail refusal is not an
